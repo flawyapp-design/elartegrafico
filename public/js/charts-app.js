@@ -675,7 +675,7 @@ function start(){
       onFullReload:()=>fullReload(),tradeMenu:price=>window.EAGTrade&&window.EAGTrade.ctxItems?window.EAGTrade.ctxItems(price):[],onTradeMenu:(k,price)=>window.EAGTrade&&window.EAGTrade.ctxDo(k,price),getTradeHistory:tk=>window.EAGTrade&&window.EAGTrade.history?window.EAGTrade.history(tk):Promise.reject(new Error("El panel Operar no está disponible")),getToolStyle:n=>(SAVE.toolStyles||{})[n],drawTfOnly:()=>!!SAVE.cfg.drawTf,setDrawTfOnly:b=>{SAVE.cfg.drawTf=!!b;save()},onToolStyle:(n,st)=>{SAVE.toolStyles=Object.assign({},SAVE.toolStyles,{[n]:st});save()},onReload:()=>{if(MTFS[i])buildMTF(i)},onToggleMtf:()=>{SAVE.panes[i]=Object.assign({},SAVE.panes[i],{mtf:!(SAVE.panes[i]||{}).mtf});save();syncStrips()},onToast:t=>toast(t),getAlerts:tk=>ALERTS.filter(a=>a.active&&a.symbol===tk&&a.price!=null&&["nivel","zona","cierre"].includes(a.kind)).map(a=>a.kind==="cierre"?Object.assign({},a,{kind:"nivel",note:`cierre ${a.cond==="abajo"?"↓":"↑"} ${tfTxt(a.tf)}${a.note?" · "+a.note:""}`}):a),onCreateAlert:a=>alertDialog(a),
       onIndicators:d=>{SAVE.panes[i]=Object.assign({},SAVE.panes[i],{ind:d});save()},
       onMagnet:m=>{SAVE.magnet=m;save()},getTfav:()=>!SAVE.hide.tf&&SAVE.toolFav.length>0,onTfav:()=>{if(!SAVE.toolFav.length){SAVE.hide.tf=false;save();applyHide();toast("Aún no tienes favoritas: abre una lista de herramientas (doble toque) y marca la ☆. Aparecen en la barra rápida.");return}SAVE.hide.tf=!SAVE.hide.tf;save();applyHide();panes.forEach(p=>{try{p.kc.refreshBar()}catch(e){}})},axisType:sv.ax,onAxisType:t=>{SAVE.panes[i]=Object.assign({},SAVE.panes[i],{ax:t});save()},getToolFav:()=>SAVE.toolFav,onToolFav:k=>{SAVE.toolFav=SAVE.toolFav.includes(k)?SAVE.toolFav.filter(x=>x!==k):SAVE.toolFav.concat(k);save();renderToolFav()},onLastTools:t=>{SAVE.lastTools=t;save()},
-      onDrawingsChange:tk=>(window.__eagSync&&window.__eagSync(),window.EAGClase&&window.EAGClase.drawingsChanged(),window.EAGSocial&&window.EAGSocial.drawingsChanged(),panes).forEach(q2=>{if(q2!==p&&q2.kc&&q2.kc.getSymbol().ticker===tk)q2.kc.reloadDrawings()})});
+      onDrawingsChange:tk=>{(window.__eagSync&&window.__eagSync(),window.EAGClase&&window.EAGClase.drawingsChanged(),window.EAGSocial&&window.EAGSocial.drawingsChanged(),panes).forEach(q2=>{if(q2!==p&&q2.kc&&q2.kc.getSymbol().ticker===tk)q2.kc.reloadDrawings()});try{const mk=window.__eagMirror&&window.__eagMirror.kc();if(mk&&mk.getSymbol().ticker===tk)mk.reloadDrawings()}catch(e){}}});
     p.kc=kc;
     setTimeout(()=>{try{kc.setStyles(styFor())}catch(e){}},0);
     el.addEventListener("pointerdown",()=>{if(active!==i)setActive(i)},true);
@@ -700,53 +700,119 @@ function start(){
     setActive(active);placeSplits();relayout();
   }
   /* ---------- MODO ESPEJO ----------
-     Divide en dos el mismo mercado: a la izquierda (arriba en el celular) "Pasado", que mueves libre hacia atrás,
-     y a la derecha "Presente", en vivo. Lo que marcas en uno aparece en el otro (los dibujos son del mercado).
-     En el Pasado se ve el precio actual como línea. El Pasado sigue al Presente si cambias de mercado o temporalidad
-     (si le cambias la temporalidad al Pasado, queda con la suya). Al salir vuelves a tu vista de antes. */
+     Una ventana flotante con marco de cristal (se mueve, se agranda, se achica y se minimiza) que muestra el PASADO
+     del mismo mercado mientras trabajas en tu gráfico (el Presente). Reacciona sola a lo que haces:
+       · cursor espejo: tu cursor se refleja como línea de precio en el otro lado
+       · dibujo en vivo: la zona que estás dibujando aparece en el pasado antes de soltarla, extendida hacia atrás
+       · toques: cada vez que el precio tocó ese nivel (verde rebotó, rojo rompió) y el resumen
+       · última vez aquí: lleva el espejo a la última vez que el precio estuvo en ese nivel (y a la anterior…)
+       · zona: encierras una parte del pasado con un recuadro y esa queda como espejo
+       · fantasma: las velas del espejo se dibujan transparentes encima de tu gráfico, al mismo precio, con lo que pasó después */
   let MIR=null;
-  function mirOn(){if(MIR)return mirOff();const P0=panes[active]||panes[0];let sy,tf;try{sy=P0.kc.getSymbol().ticker;tf=P0.kc.getPeriod().text}catch(e){return}
-    MIR={prev:lay,prevAct:active,sym:sy,tf,ownTf:false,T:0,els:[]};
-    const k=DEV==="cel"?"l2v":"l2";setLayout(k);
-    /* 0 = Pasado, 1 = Presente (el que tenías) */
-    const past=panes[0],now=panes[1];
-    try{const pp=perFind(tf);if(now.kc.getSymbol().ticker!==sy||now.kc.getPeriod().text!==tf)now.kc.setSymbol(findInfo(sy),pp);if(past.kc.getSymbol().ticker!==sy||past.kc.getPeriod().text!==tf)past.kc.setSymbol(findInfo(sy),pp)}catch(e){}
-    setActive(1);document.documentElement.classList.add("mir-on");document.getElementById("mirb").classList.add("on");
-    MIR.els=[mirTag(past,"past"),mirTag(now,"now")];
-    setTimeout(()=>mirBack(3),900);MIR.T=setInterval(mirTick,800);mirTick();
-    toast("🪞 Modo espejo: muévete hacia atrás en «Pasado» y marca en «Presente». Lo que marques sale en los dos.")}
-  function mirOff(){if(!MIR)return;clearInterval(MIR.T);MIR.els.forEach(e=>e.remove());try{panes[0].kc.setGuest({},"mirror")}catch(e){}
-    const m=MIR;MIR=null;document.documentElement.classList.remove("mir-on");document.getElementById("mirb").classList.remove("on");
-    /* el Presente vuelve a ser tu gráfico principal */
-    try{const n=panes[1].kc,P0=panes[0].kc;const sy=n.getSymbol().ticker,tf=n.getPeriod().text;if(P0.getSymbol().ticker!==sy||P0.getPeriod().text!==tf)P0.setSymbol(findInfo(sy),perFind(tf))}catch(e){}
-    setLayout(m.prev==="l2"||m.prev==="l2v"?"l1":m.prev);setActive(0);setTimeout(()=>{try{panes[0].kc.chart.scrollToRealTime(200)}catch(e){}},400)}
-  function mirBack(screens){try{const c=panes[0].kc.chart,r=c.getVisibleRange(),n=Math.max(20,r.realTo-r.realFrom);c.scrollByDistance(n*screens*c.getBarSpace(),300)}catch(e){}}
-  function mirTag(p,kind){const el=document.createElement("div");el.className="mir-tag "+kind;
-    el.innerHTML=kind==="past"?`<b>⟲ Pasado</b><span data-rng></span><button data-mb title="Más atrás">◀◀</button><input type="date" data-md aria-label="Ir a una fecha" title="Ir a una fecha"><button data-mt title="Volver a donde va el Presente">⇥</button>`
-      :`<b><i></i>Presente</b><span>en vivo</span><button data-mx title="Salir del modo espejo">Salir</button>`;
-    p.el.appendChild(el);
-    const q=s=>el.querySelector(s);
-    if(kind==="past"){q("[data-mb]").onclick=()=>mirBack(1);q("[data-mt]").onclick=()=>{try{panes[0].kc.chart.scrollToRealTime(300)}catch(e){}};
-      q("[data-md]").onchange=e=>{const v=e.target.value;if(!v)return;const t=new Date(v+"T12:00:00").getTime();try{const c=panes[0].kc.chart,L=c.getDataList();if(L.length&&t<L[0].timestamp){toast("Esa fecha todavía no está cargada: muévete hacia atrás y carga más velas.")}c.scrollToTimestamp(t,300)}catch(x){}}}
-    else q("[data-mx]").onclick=()=>mirOff();
-    return el}
-  function mirTick(){if(!MIR)return;const past=panes[0],now=panes[1];if(!past||!now)return mirOff();
-    /* si elegiste otra distribución, el modo espejo se apaga sin tocar lo que elegiste */
-    if(lay!=="l2"&&lay!=="l2v"){clearInterval(MIR.T);MIR.els.forEach(e=>e.remove());try{past.kc.setGuest({},"mirror")}catch(e){}MIR=null;document.documentElement.classList.remove("mir-on");const b=document.getElementById("mirb");b&&b.classList.remove("on");return}
-    let ns,nt,ps,pt;try{ns=now.kc.getSymbol().ticker;nt=now.kc.getPeriod().text;ps=past.kc.getSymbol().ticker;pt=past.kc.getPeriod().text}catch(e){return}
-    /* el Pasado sigue al Presente */
-    if(ns!==MIR.sym){MIR.sym=ns;MIR.tf=nt;MIR.ownTf=false;try{past.kc.setSymbol(findInfo(ns),perFind(nt))}catch(e){}setTimeout(()=>mirBack(3),900);return}
-    if(nt!==MIR.tf){MIR.tf=nt;if(!MIR.ownTf){try{past.kc.setPeriod(perFind(nt))}catch(e){}setTimeout(()=>mirBack(3),900)}return}
+  const MGEO=()=>Object.assign({x:null,y:null,w:Math.min(620,Math.round(innerWidth*.46)),h:Math.min(420,Math.round(innerHeight*.5)),min:false},SAVE.mirGeo||{});
+  const mirMain=()=>panes[active]||panes[0];
+  function mirOn(){if(MIR)return mirOff();const P0=mirMain();let sy,tf;try{sy=P0.kc.getSymbol().ticker;tf=P0.kc.getPeriod().text}catch(e){return}
+    const g=MGEO();const w=document.createElement("div");w.className="mir-win";w.setAttribute("role","dialog");w.setAttribute("aria-label","Espejo del pasado");
+    w.innerHTML=`<div class="mw-h"><span class="mw-t"><b>🪞 Espejo</b><span data-rng>Pasado</span></span>
+        <span class="mw-b"><button data-a="last" title="Llevar el espejo a la última vez que el precio estuvo en este nivel">⟲<span> Última vez aquí</span></button><button data-a="zone" title="Encierra con un recuadro la parte del pasado que quieres usar como espejo">⬚<span> Zona</span></button><button data-a="ghost" title="Fantasma: las velas del espejo transparentes encima de tu gráfico, al mismo precio">👻</button><button data-a="back" title="Más atrás">◀◀</button>
+        <span class="mw-sz"><button data-sz="s" title="Pequeño">S</button><button data-sz="m" title="Mediano">M</button><button data-sz="l" title="Grande">L</button></span><button data-a="min" title="Minimizar">–</button><button data-a="x" title="Cerrar el espejo">✕</button></span></div>
+      <div class="mw-sum" data-sum hidden></div><div class="mw-c"><div class="kc"></div></div><i class="mw-rz" title="Arrastra para cambiar el tamaño"></i>`;
+    document.body.appendChild(w);
+    const kc=window.EAGWidget({container:w.querySelector(".kc"),symbol:findInfo(sy),period:perFind(tf),datafeed:Datafeed(),theme:CF().theme,timezone:TZ,magnet:SAVE.magnet,
+      getFavTF:()=>SAVE.tfFav,drawTfOnly:()=>!!SAVE.cfg.drawTf,getToolStyle:n=>(SAVE.toolStyles||{})[n],
+      onDrawingsChange:tk=>panes.forEach(q=>{try{if(q.kc&&q.kc.getSymbol().ticker===tk)q.kc.reloadDrawings()}catch(e){}})});
+    MIR={w,kc,sym:sy,tf,ownTf:false,T:0,lv:null,tch:[],ti:-1,zone:null,ghost:false,hov:null,lastDraw:"",gKey:""};
+    setTimeout(()=>{try{kc.setStyles(styFor());kc.setDrawingBar&&kc.setDrawingBar(false)}catch(e){}},0);
+    mirPlace(g);mirWire();document.documentElement.classList.add("mir-on");const b=document.getElementById("mirb");b&&b.classList.add("on");
+    setTimeout(()=>mirBack(3),1100);MIR.T=setInterval(mirTick,700);mirLoop();
+    toast("🪞 Espejo abierto: pasa el cursor o dibuja en tu gráfico y el espejo te muestra el pasado de ese nivel.")}
+  function mirOff(){if(!MIR)return;const m=MIR;MIR=null;clearInterval(m.T);cancelAnimationFrame(m.raf);try{m.unMove&&m.unMove();m.ro&&m.ro.disconnect();window.klinecharts&&window.klinecharts.dispose(m.kc.chart)}catch(e){}
+    panes.forEach(q=>{try{q.kc.setGuest({},"mirC");q.kc.setGuest({},"mirG")}catch(e){}});try{m.w.remove()}catch(e){}
+    document.documentElement.classList.remove("mir-on");const b=document.getElementById("mirb");b&&b.classList.remove("on")}
+  function mirPlace(g){const w=MIR.w;const W=innerWidth,H=innerHeight;if(g.min){w.classList.add("min")}else w.classList.remove("min");
+    const ww=Math.max(300,Math.min(W-12,g.w)),hh=Math.max(220,Math.min(H-90,g.h));w.style.width=ww+"px";w.style.height=g.min?"":hh+"px";
+    const gr=grid.getBoundingClientRect();const x=g.x==null?Math.max(6,gr.left+16):g.x,y=g.y==null?Math.max(60,gr.top+46):g.y;
+    w.style.left=Math.max(4,Math.min(W-120,x))+"px";w.style.top=Math.max(4,Math.min(H-50,y))+"px";setTimeout(()=>{try{MIR&&MIR.kc.chart.resize()}catch(e){}},30)}
+  const mirSave=()=>{if(!MIR)return;const r=MIR.w.getBoundingClientRect();SAVE.mirGeo=Object.assign(MGEO(),{x:r.left,y:r.top,w:r.width,h:MIR.w.classList.contains("min")?MGEO().h:r.height,min:MIR.w.classList.contains("min")});save()};
+  function mirWire(){const w=MIR.w,h=w.querySelector(".mw-h");
+    h.addEventListener("pointerdown",e=>{if(e.target.closest("button"))return;e.preventDefault();const r=w.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;h.setPointerCapture(e.pointerId);
+      h.onpointermove=ev=>{w.style.left=Math.max(4,Math.min(innerWidth-120,ev.clientX-dx))+"px";w.style.top=Math.max(4,Math.min(innerHeight-40,ev.clientY-dy))+"px"};h.onpointerup=()=>{h.onpointermove=null;mirSave()}});
+    const rz=w.querySelector(".mw-rz");rz.addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();const r=w.getBoundingClientRect(),x0=e.clientX,y0=e.clientY;rz.setPointerCapture(e.pointerId);
+      rz.onpointermove=ev=>{w.style.width=Math.max(300,Math.min(innerWidth-r.left-4,r.width+ev.clientX-x0))+"px";w.style.height=Math.max(220,Math.min(innerHeight-r.top-4,r.height+ev.clientY-y0))+"px";try{MIR.kc.chart.resize()}catch(x){}};
+      rz.onpointerup=()=>{rz.onpointermove=null;mirSave()}});
+    w.querySelectorAll("[data-sz]").forEach(b=>b.onclick=()=>{const k=b.dataset.sz,W=innerWidth,H=innerHeight;const S={s:[Math.min(360,W-12),240],m:[Math.min(620,W*.46),Math.min(420,H*.5)],l:[Math.min(W*.72,1100),Math.min(H*.72,700)]}[k];
+      const g=Object.assign(MGEO(),{w:S[0],h:S[1],min:false});mirPlace(g);mirSave()});
+    w.querySelector('[data-a="min"]').onclick=()=>{const g=Object.assign(MGEO(),{min:!w.classList.contains("min")});const r=w.getBoundingClientRect();g.x=r.left;g.y=r.top;mirPlace(g);mirSave()};
+    w.querySelector('[data-a="x"]').onclick=mirOff;
+    w.querySelector('[data-a="back"]').onclick=()=>mirBack(1);
+    w.querySelector('[data-a="last"]').onclick=()=>mirLast();
+    w.querySelector('[data-a="zone"]').onclick=()=>{if(MIR.zone){MIR.zone=null;MIR.kc.setGuest({},"mirZ");mirPaintBtns();mirGhost(true);toast("Zona del espejo quitada.");return}
+      try{MIR.kc.pickArea(z=>{if(!MIR)return;MIR.zone=z;MIR.kc.setGuest({z:[{name:"eagRect",points:[{timestamp:z.t0,value:z.hi},{timestamp:z.t1,value:z.lo}],extendData:{fill:"rgba(226,181,92,.07)",lbl:{t:"Zona espejo",c:"#e2b55c",s:11,b:true}},styles:{rect:{color:"rgba(226,181,92,.07)",borderColor:"#e2b55c",borderStyle:"dashed"}}}]},"mirZ");
+        MIR.lv={lo:z.lo,hi:z.hi,src:"zona"};mirTouches(true);mirPaintBtns();if(!MIR.ghost){MIR.ghost=true}mirGhost(true);toast("⬚ Zona del espejo elegida: el fantasma la muestra encima de tu gráfico al mismo precio.")})}catch(e){}};
+    w.querySelector('[data-a="ghost"]').onclick=()=>{MIR.ghost=!MIR.ghost;mirPaintBtns();mirGhost(true);toast(MIR.ghost?"👻 Fantasma: las velas del espejo se ven encima de tu gráfico, al mismo precio, con lo que pasó después.":"Fantasma apagado.")};
+    /* cursor espejo en los dos sentidos */
+    addEventListener("pointermove",mirMove,{passive:true,capture:true});MIR.unMove=()=>removeEventListener("pointermove",mirMove,{capture:true});
+    if(window.ResizeObserver){const ro=new ResizeObserver(()=>{try{w.classList.toggle("nw",w.offsetWidth<600);w.classList.toggle("xnw",w.offsetWidth<420);MIR&&MIR.kc.chart.resize()}catch(e){}});ro.observe(w);ro.observe(w.querySelector(".mw-c"));MIR.ro=ro}
+    mirPaintBtns()}
+  function mirPaintBtns(){if(!MIR)return;const q=s=>MIR.w.querySelector(s);q('[data-a="ghost"]').classList.toggle("on",MIR.ghost);q('[data-a="zone"]').classList.toggle("on",!!MIR.zone);q('[data-a="zone"]').innerHTML=MIR.zone?"⬚<span> Quitar zona</span>":"⬚<span> Zona</span>"}
+  function mirBack(screens){try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange(),n=Math.max(20,r.realTo-r.realFrom);
+    /* nunca más atrás que lo cargado: siempre queda una pantalla llena de velas (al llegar al borde se cargan más) */
+    const end=Math.round(r.realTo)-1,to=Math.max(Math.min(L.length-1,Math.ceil(n)+2),end-Math.round(n*screens));c.scrollToDataIndex(to,300)}catch(e){}}
+  /* precio bajo el cursor, en cualquiera de los dos gráficos */
+  function priceAt(kc,e){try{const dom=kc.chart.getDom("candle_pane","main")||kc.chart.getDom();const r=dom.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return null;
+    const q=kc.chart.convertFromPixel([{x:e.clientX-r.left,y:e.clientY-r.top}],{paneId:"candle_pane"});const v=(Array.isArray(q)?q[0]:q).value;return isFinite(v)?v:null}catch(x){return null}}
+  function mirMove(e){if(!MIR)return;const pm=priceAt(mirMain().kc,e),pp=pm==null?priceAt(MIR.kc,e):null;MIR.hov=pm!=null?{v:pm,from:"now"}:pp!=null?{v:pp,from:"past"}:null}
+  /* bucle: cursor espejo + dibujo en vivo (cada cuadro, sin clics) */
+  function mirLoop(){if(!MIR)return;MIR.raf=requestAnimationFrame(mirLoop);const now=performance.now();if(now-(MIR.lt||0)<70)return;MIR.lt=now;
+    const M=mirMain();let live=null;try{live=M.kc.liveDraw&&M.kc.liveDraw()}catch(e){}
+    /* 1) dibujo en vivo: se ve en el espejo antes de soltarlo, y las zonas/líneas horizontales se extienden hacia atrás */
+    const lk=live?JSON.stringify(live.points.map(p=>[p.timestamp,+(+p.value).toFixed(5)])):"";
+    if(lk!==MIR.lastDraw){MIR.lastDraw=lk;let G=[];
+      if(live&&live.points.length&&live.points[0].timestamp){const L=MIR.kc.chart.getDataList(),t0=L.length?L[0].timestamp:live.points[0].timestamp;const vs=live.points.map(p=>+p.value).filter(isFinite);
+        const box=/^(eagZone|eagRect|eagBuyZone|eagSellZone|rect)$/.test(live.name)&&vs.length>=2,hz=/^(horizontal|priceLine)/.test(live.name);
+        if(box){const hi=Math.max(...vs),lo=Math.min(...vs);G=[{name:"eagRect",points:[{timestamp:t0,value:hi},{timestamp:live.points[live.points.length-1].timestamp,value:lo}],extendData:{lbl:{t:"Lo que estás marcando",c:"#5b9bff",s:11,b:true}},styles:{rect:{color:"rgba(41,121,255,.12)",borderColor:"#2979ff"}}}];MIR.lv={lo,hi,src:"dibujo"}}
+        else if(hz&&vs.length){G=[{name:"horizontalStraightLine",points:[{timestamp:t0,value:vs[0]}],styles:{line:{color:"#2979ff",size:1.5}},extendData:{lbl:{t:"Lo que estás marcando",c:"#5b9bff",s:11,b:true}}}];MIR.lv={lo:vs[0],hi:vs[0],src:"dibujo"}}
+        else G=[{name:live.name,points:live.points,styles:{line:{color:"#2979ff"}}}]}
+      try{MIR.kc.setGuest(G.length?{d:G}:{},"mirD")}catch(e){}if(live)mirTouches()}
+    /* 2) cursor espejo: tu cursor en un lado es una línea de precio en el otro */
+    const h=MIR.hov,hk=h?h.from+":"+(+h.v).toPrecision(7):"";
+    if(hk!==MIR.hk){MIR.hk=hk;const line=v=>[{name:"horizontalStraightLine",points:[{timestamp:Date.now(),value:v}],styles:{line:{color:"#b388ff",size:1,style:"dashed",dashedValue:[4,4]}},extendData:{lbl:{t:"cursor espejo",c:"#c9a8ff",s:10}}}];
+      try{MIR.kc.setGuest(h&&h.from==="now"?{c:line(h.v)}:{},"mirC")}catch(e){}try{M.kc.setGuest(h&&h.from==="past"?{c:line(h.v)}:{},"mirC")}catch(e){}
+      if(h&&!live&&!MIR.zone){MIR.lv={lo:h.v,hi:h.v,src:"cursor"};clearTimeout(MIR.tT);MIR.tT=setTimeout(()=>mirTouches(),160)}}}
+  /* toques del pasado en el nivel actual: rebotó / rompió */
+  function mirTouches(force){if(!MIR||!MIR.lv)return;const lv=MIR.lv,key=lv.src+(+lv.lo).toPrecision(6)+(+lv.hi).toPrecision(6);if(!force&&key===MIR.tkey)return;MIR.tkey=key;
+    const L=MIR.kc.chart.getDataList();if(L.length<10)return;const rng=Math.max(...L.slice(-200).map(k=>k.high))-Math.min(...L.slice(-200).map(k=>k.low));const tol=Math.max((lv.hi-lv.lo)/2*0,rng*.004);
+    const lo=lv.lo-tol,hi=lv.hi+tol,T=[];let inT=false;
+    for(let i=1;i<L.length;i++){const k=L[i],hit=k.low<=hi&&k.high>=lo;if(hit&&!inT){inT=true;const pc=L[i-1].close,side=pc>hi?"arriba":pc<lo?"abajo":null;let res="sin reacción";
+        for(let j=i;j<Math.min(L.length,i+8);j++){const c=L[j].close;if(side==="arriba"&&c<lo-tol){res="rompió";break}if(side==="abajo"&&c>hi+tol){res="rompió";break}if(side==="arriba"&&c>hi+tol*3){res="rebotó";break}if(side==="abajo"&&c<lo-tol*3){res="rebotó";break}}
+        T.push({i,ts:k.timestamp,v:side==="arriba"?k.low:side==="abajo"?k.high:k.close,res})}else if(!hit)inT=false}
+    MIR.tch=T;MIR.ti=-1;
+    const show=T.slice(-40);try{MIR.kc.setGuest(show.length?{t:show.map(t=>({name:"eagDot",points:[{timestamp:t.ts,value:t.v}],extendData:{col:t.res==="rebotó"?"#22c493":t.res==="rompió"?"#f2495a":"#8a96b2",r:4.5}}))}:{},"mirT")}catch(e){}
+    const nb=T.filter(t=>t.res==="rebotó").length,nr=T.filter(t=>t.res==="rompió").length,sum=MIR.w.querySelector("[data-sum]");
+    const f=v=>(+v).toLocaleString("en-US",{maximumFractionDigits:3});
+    sum.hidden=false;sum.innerHTML=T.length?`<b>${lv.lo===lv.hi?f(lv.lo):f(lv.lo)+" – "+f(lv.hi)}</b> <span>(${lv.src})</span> · tocado <b>${T.length}</b> ${T.length===1?"vez":"veces"} · <i class="g">● ${nb} rebotó</i> · <i class="r">● ${nr} rompió</i>`:`<b>${f(lv.lo)}</b> <span>(${lv.src})</span> · el precio no tocó este nivel en lo cargado`}
+  /* lleva el espejo a la última vez (y la anterior en cada toque) que el precio estuvo en el nivel */
+  function mirLast(){if(!MIR)return;if(!MIR.lv){const M=mirMain();try{const L=M.kc.chart.getDataList(),c=L[L.length-1].close;MIR.lv={lo:c,hi:c,src:"precio actual"};mirTouches(true)}catch(e){return}}
+    const T=MIR.tch;if(!T.length){toast("El precio no estuvo en ese nivel en lo que hay cargado. Muévete más atrás para cargar más.");return}
+    const M=mirMain();let cut=Infinity;try{const ML=M.kc.chart.getDataList(),r=M.kc.chart.getVisibleRange();cut=(ML[Math.max(0,Math.floor(r.realFrom))]||{}).timestamp||Infinity}catch(e){}
+    const old=T.filter(t=>t.ts<cut);const list=old.length?old:T;MIR.ti=(MIR.ti+1)%list.length;const t=list[list.length-1-MIR.ti];
+    try{const c=MIR.kc.chart;c.scrollToTimestamp(t.ts,250)}catch(e){}
+    MIR.w.querySelector('[data-a="last"]').innerHTML=`⟲ ${MIR.ti+1}/${list.length}<span> · ${t.res}</span>`;clearTimeout(MIR.lbT);MIR.lbT=setTimeout(()=>{if(MIR)MIR.w.querySelector('[data-a="last"]').innerHTML="⟲<span> Última vez aquí</span>"},6000)}
+  /* fantasma: las velas del espejo (zona elegida o lo que ves en el espejo) encima de tu gráfico, al mismo precio; termina en tu última vela y sigue con "lo que pasó después" */
+  function mirGhost(force){if(!MIR)return;const M=mirMain();if(!MIR.ghost){try{M.kc.setGuest({},"mirG")}catch(e){}MIR.gKey="";return}
+    try{const L=MIR.kc.chart.getDataList();if(!L.length)return;let i0,i1;if(MIR.zone){i0=L.findIndex(k=>k.timestamp>=MIR.zone.t0);i1=L.findIndex(k=>k.timestamp>=MIR.zone.t1)}else{const r=MIR.kc.chart.getVisibleRange();i0=Math.max(0,Math.floor(r.realFrom));i1=Math.min(L.length-1,Math.ceil(r.realTo)-1)}
+      if(i0<0)i0=0;if(i1<0)i1=L.length-1;if(i1-i0<3)return;const after=Math.min(40,L.length-1-i1);const C=L.slice(i0,i1+1+after).map(k=>[k.open,k.high,k.low,k.close]);
+      const ML=M.kc.chart.getDataList();if(!ML.length)return;const n=i1-i0+1,start=ML.length-n;const key=[i0,i1,ML.length].join("|");if(!force&&key===MIR.gKey)return;MIR.gKey=key;
+      M.kc.setGuest({g:[{name:"eagGhost",points:[{timestamp:ML[Math.max(0,start)].timestamp,value:ML[ML.length-1].close}],extendData:{c:C,i0:start,n}}]},"mirG")}catch(e){}}
+  function mirTick(){if(!MIR)return;const M=mirMain();let ns,nt,ps,pt;try{ns=M.kc.getSymbol().ticker;nt=M.kc.getPeriod().text;ps=MIR.kc.getSymbol().ticker;pt=MIR.kc.getPeriod().text}catch(e){return}
+    if(ns!==MIR.sym){MIR.sym=ns;MIR.tf=nt;MIR.ownTf=false;MIR.zone=null;MIR.lv=null;try{MIR.kc.setSymbol(findInfo(ns),perFind(nt));MIR.kc.setGuest({},"mirZ");MIR.kc.setGuest({},"mirT")}catch(e){}mirPaintBtns();setTimeout(()=>mirBack(3),1100);return}
+    if(nt!==MIR.tf){MIR.tf=nt;if(!MIR.ownTf){try{MIR.kc.setPeriod(perFind(nt))}catch(e){}MIR.zone=null;setTimeout(()=>mirBack(3),1100)}return}
     if(pt!==MIR.tf&&!MIR.ownTf)MIR.ownTf=true;
-    if(ps!==ns){try{past.kc.setSymbol(findInfo(ns),perFind(MIR.ownTf?pt:nt))}catch(e){}}
-    /* rango de fechas que estás viendo en el Pasado */
-    try{const c=past.kc.chart,L=c.getDataList(),r=c.getVisibleRange();const a=L[Math.max(0,Math.floor(r.realFrom))],b=L[Math.min(L.length-1,Math.ceil(r.realTo)-1)];
-      const f=t=>new Date(t).toLocaleDateString("es-CO",{day:"numeric",month:"short"})+(pt&&/[mH]$/.test(pt)?" "+new Date(t).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):"");
-      const sp=MIR.els[0]&&MIR.els[0].querySelector("[data-rng]");if(sp&&a&&b)sp.textContent=`${f(a.timestamp)} – ${f(b.timestamp)}${MIR.ownTf?" · "+pt:""}`;
-      /* línea del precio actual en el Pasado */
-      const NL=now.kc.chart.getDataList(),last=NL[NL.length-1];if(last&&(MIR.lp!==last.close)){MIR.lp=last.close;
-        past.kc.setGuest({p:[{name:"horizontalStraightLine",points:[{timestamp:L[0]?L[0].timestamp:last.timestamp,value:last.close}],styles:{line:{color:"#2962ff",style:"dashed",dashedValue:[6,4],size:1}},extendData:{lbl:{t:"Precio actual",c:"#5b9bff",s:11,b:true}}}]},"mirror")}}catch(e){}}
-  window.__eagMirror={on:()=>{if(!MIR)mirOn()},off:mirOff,toggle:()=>MIR?mirOff():mirOn(),state:()=>MIR&&{sym:MIR.sym,tf:MIR.tf,own:MIR.ownTf}};
+    try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange();const a=L[Math.max(0,Math.floor(r.realFrom))],b=L[Math.min(L.length-1,Math.ceil(r.realTo)-1)];
+      const f=t=>new Date(t).toLocaleDateString("es-CO",{day:"numeric",month:"short"})+(/[mH]$/.test(pt)?" "+new Date(t).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):"");
+      const sp=MIR.w.querySelector("[data-rng]");if(sp&&a&&b)sp.textContent=`Pasado · ${f(a.timestamp)} – ${f(b.timestamp)}${MIR.ownTf?" · "+pt:""}`}catch(e){}
+    mirGhost(false)}
+  window.__eagMirror={on:()=>{if(!MIR)mirOn()},off:mirOff,toggle:()=>MIR?mirOff():mirOn(),state:()=>MIR&&{sym:MIR.sym,tf:MIR.tf,own:MIR.ownTf,zone:!!MIR.zone,ghost:MIR.ghost,lv:MIR.lv,tch:MIR.tch.length},kc:()=>MIR&&MIR.kc,_last:()=>mirLast(),_hov:v=>{if(MIR)MIR.hov=v}};
   /* diseños: solo se ve el que estás usando (y Multi-TF); al tocarlo se despliegan los demás */
   {const L=document.querySelector(".lay");L.classList.add("compact");
     const close=()=>L.classList.remove("open");

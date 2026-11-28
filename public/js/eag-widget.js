@@ -161,6 +161,20 @@ function registerAll(){
         cs=ex.rel.map(([dx,dv])=>({x:x0+dx*b,y:yAxis.convertToPixel(v0+dv)}))}
       return[{type:"line",attrs:{coordinates:cs},styles:{color:ex.hl?hexA(ex.color||"#ffeb3b",.4):(ex.color||GOLD),size:ex.size||2,smooth:false}}]}});
   /* Medir: diferencia de precio, %, velas y tiempo */
+  /* Modo espejo: velas fantasma (otra parte del gráfico dibujada transparente encima, mismo precio) */
+  KC.registerOverlay({name:"eagGhost",totalStep:2,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
+    createPointFigures:({overlay,xAxis,yAxis,barSpace})=>{const e=overlay.extendData||{},C=e.c||[],F=[];if(!xAxis||!yAxis||!C.length)return F;const hb=Math.max(1,((barSpace&&barSpace.halfGapBar)||3));
+      C.forEach((k,j)=>{const x=xAxis.convertToPixel(e.i0+j);const yo=yAxis.convertToPixel(k[0]+(e.dy||0)),yc=yAxis.convertToPixel(k[3]+(e.dy||0)),yh=yAxis.convertToPixel(k[1]+(e.dy||0)),yl=yAxis.convertToPixel(k[2]+(e.dy||0));
+        const up=k[3]>=k[0],proj=j>=e.n,col=proj?(up?"rgba(91,155,255,.55)":"rgba(179,136,255,.55)"):(up?"rgba(34,196,147,.38)":"rgba(242,73,90,.38)");
+        F.push({type:"line",ignoreEvent:true,attrs:{coordinates:[{x,y:yh},{x,y:yl}]},styles:{color:col,size:1}});
+        F.push({type:"rect",ignoreEvent:true,attrs:{x:x-hb,y:Math.min(yo,yc),width:hb*2,height:Math.max(1,Math.abs(yc-yo))},styles:{style:proj?"stroke":"fill",color:col,borderColor:col,borderSize:1}})});
+      if(e.n<C.length){const x=xAxis.convertToPixel(e.i0+e.n)-hb-2;F.push({type:"line",ignoreEvent:true,attrs:{coordinates:[{x,y:0},{x,y:9999}]},styles:{color:"rgba(91,155,255,.45)",size:1,style:"dashed",dashedValue:[4,4]}},
+        {type:"text",ignoreEvent:true,attrs:{x:x+4,y:14,text:"lo que pasó después",baseline:"top"},styles:{color:"#9cc0ff",size:11,backgroundColor:"rgba(5,10,24,.75)",paddingLeft:4,paddingRight:4,paddingTop:2,paddingBottom:2,borderRadius:3}})}
+      return F}});
+  /* Modo espejo: punto en cada vela que tocó un nivel (verde rebotó, rojo rompió, gris sin reacción) */
+  KC.registerOverlay({name:"eagDot",totalStep:2,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
+    createPointFigures:({overlay,coordinates})=>{const c=coordinates[0];if(!c)return[];const e=overlay.extendData||{};
+      return[{type:"circle",ignoreEvent:true,attrs:{x:c.x,y:c.y,r:e.r||5},styles:{style:"stroke_fill",color:e.col||"#e2b55c",borderColor:"#0b1220",borderSize:1.5}}].concat(e.t?[{type:"text",ignoreEvent:true,attrs:{x:c.x,y:c.y-9,text:e.t,align:"center",baseline:"bottom"},styles:{color:"#fff",size:10,backgroundColor:e.col||"#e2b55c",paddingLeft:3,paddingRight:3,paddingTop:1,paddingBottom:1,borderRadius:3}}]:[])}});
   KC.registerOverlay({name:"eagMeasure",totalStep:3,needDefaultPointFigure:true,needDefaultXAxisFigure:true,needDefaultYAxisFigure:true,
     createPointFigures:({overlay,coordinates,precision,xAxis,bounding})=>{
       if(coordinates.length<2)return[];
@@ -633,7 +647,7 @@ window.EAGTools={icon:(k,s)=>tsvg(k,s),name:k=>TNAME[k]||k};
 window.EAGWidget=function(o){
   registerAll();
   const root=o.container;root.classList.add("eagw");
-  root.innerHTML=`<div class="wbar"><button class="wsym" title="Cambiar mercado"><b></b>${svg("caret",12)}</button><button class="wtf" title="Todas las temporalidades"><b></b>${svg("caret",11)}</button><span class="wfav"></span><span class="wsp"></span>
+  root.innerHTML=`<div class="wbar"><button class="wsym" title="Cambiar mercado"><b></b>${svg("caret",12)}</button><button class="wtf" title="Todas las temporalidades"><b></b>${svg("caret",11)}</button><button class="weye" title="Ocultar las velas (solo se ven tus dibujos)" aria-pressed="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="weye-x" d="M3 3l18 18"/></svg></button><span class="wfav"></span><span class="wsp"></span>
       <button class="wb wmtf" data-a="mtf" title="Multitemporalidad de este gráfico" hidden>${svg("mtf",17)}<span>Multi-TF</span></button><button class="wb" data-a="ind" title="Indicadores">${svg("fx")}<span>Indicadores</span></button><button class="wb" data-a="cfg" title="Ajustes del gráfico">${svg("gear")}</button><button class="wb" data-a="shot" title="Captura (descargar imagen)">${svg("cam")}</button></div>
     <div class="wbody"><div class="dbar"></div><div class="wchart"><div class="wwm"><div class="wm-s"></div><div class="wm-b">EL ARTE GRÁFICO</div></div>
 ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, perdidas y total en US$)">${svg("score",15)}<span>Marcador</span></button><button class="wjr" title="Journal: tu calendario de PnL (día, semana, mes, año)">📅<span>Journal</span></button>`:""}<div class="wnav"><button data-n="left" title="Mover a la izquierda">${svg("chevl",16)}</button><button data-n="right" title="Mover a la derecha">${svg("chevr",16)}</button><i></i><button data-n="reset" title="Volver al precio actual (zoom normal)">${svg("reset",16)}</button><button data-n="reload" title="Recargar el gráfico (si se traba)">${svg("reload",16)}</button></div></div></div>
@@ -730,6 +744,9 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     const favs=((o.ticksOn&&o.ticksOn())?["Ticks"]:[]).concat((o.getFavTF&&o.getFavTF())||[]);
     $(".wfav").innerHTML=favs.map(t=>`<button class="wp${t===per.text?" on":""}${t==="Ticks"?" wtk":""}" data-t="${t}"${t==="Ticks"?' title="Gráfico de ticks: cada movimiento del precio, como en MT5"':""}>${t}</button>`).join("");
     $(".wfav").querySelectorAll("button").forEach(b=>b.onclick=()=>o.onPickTF&&o.onPickTF(b.dataset.t))}
+  let hideC=false;const eyeB=$(".weye");
+  function setHideCandles(on){hideC=!!on;eyeB.classList.toggle("on",hideC);eyeB.setAttribute("aria-pressed",hideC);eyeB.title=hideC?"Mostrar las velas otra vez":"Ocultar las velas (solo se ven tus dibujos)";root.classList.toggle("w-nocdl",hideC);try{applyStyles()}catch(e){}o.onHideCandles&&o.onHideCandles(hideC)}
+  eyeB.onclick=e=>{e.stopPropagation();setHideCandles(!hideC)};
   $(".wsym").onclick=e=>{e.stopPropagation();o.onSymbolClick&&o.onSymbolClick()};
   $(".wtf").onclick=e=>{e.stopPropagation();o.onTFClick&&o.onTFClick($(".wtf"))};
   root.querySelector('[data-a="ind"]').onclick=e=>{e.stopPropagation();openInd()};
@@ -1523,17 +1540,21 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
       const all2=loadD();delete all2[t];saveD(all2);o.onDrawingsChange&&o.onDrawingsChange(t);o.onToast&&o.onToast("Dibujos de "+t+" borrados");re()})}
   o.openObjList=()=>openObjList();
   /* ---------- lupa: arrastras un recuadro y el gráfico se acerca a esa parte ---------- */
-  function zoomTool(on){if(on===zoomOn)return;zoomOn=on;let ly=chartEl.querySelector(".wzsel");
+  let pickCb=null;
+  function zoomTool(on,cb){if(on===zoomOn)return;zoomOn=on;pickCb=on?cb||null:null;let ly=chartEl.querySelector(".wzsel");
     try{syncPan()}catch(e){}
     if(!on){ly&&ly.remove();paintDbar();return}
     cancelDraw();stopBrush();closeMenu&&closeMenu();
-    ly=document.createElement("div");ly.className="wzsel";ly.innerHTML=`<i></i><span class="wzh">Arrastra sobre la parte que quieres ver de cerca · Esc para salir</span>`;chartEl.appendChild(ly);
+    ly=document.createElement("div");ly.className="wzsel";ly.innerHTML=`<i></i><span class="wzh">${pickCb?"Encierra la zona del pasado que quieres usar como espejo · Esc para salir":"Arrastra sobre la parte que quieres ver de cerca · Esc para salir"}</span>`;chartEl.appendChild(ly);
     const box=ly.querySelector("i");let st=null;
     const xy=e=>{const r=chartEl.getBoundingClientRect();return{x:Math.max(0,Math.min(r.width,e.clientX-r.left)),y:Math.max(0,Math.min(r.height,e.clientY-r.top))}};
     ly.onpointerdown=e=>{if(e.button!==0&&e.pointerType==="mouse"){zoomTool(false);return}e.preventDefault();e.stopPropagation();try{ly.setPointerCapture(e.pointerId)}catch(x){}st=xy(e);box.style.cssText=`display:block;left:${st.x}px;top:${st.y}px;width:0;height:0`;ly.classList.add("drag")};
     ly.onpointermove=e=>{if(!st)return;const q=xy(e);box.style.left=Math.min(st.x,q.x)+"px";box.style.top=Math.min(st.y,q.y)+"px";box.style.width=Math.abs(q.x-st.x)+"px";box.style.height=Math.abs(q.y-st.y)+"px"};
     ly.onpointerup=e=>{if(!st)return;const a=st,q=xy(e);st=null;box.style.display="none";ly.classList.remove("drag");
       if(Math.abs(q.x-a.x)<10){o.onToast&&o.onToast("Arrastra un poco más ancho para acercar");return}
+      const cb=pickCb;
+      if(cb){try{const P=chart.convertFromPixel([{x:Math.min(a.x,q.x),y:Math.min(a.y,q.y)},{x:Math.max(a.x,q.x),y:Math.max(a.y,q.y)}],{paneId:"candle_pane"});const L=chart.getDataList();
+          const i0=Math.max(0,P[0].dataIndex),i1=Math.min(L.length-1,P[1].dataIndex);if(L[i0]&&L[i1])setTimeout(()=>cb({t0:L[i0].timestamp,t1:L[i1].timestamp,i0,i1,hi:Math.max(P[0].value,P[1].value),lo:Math.min(P[0].value,P[1].value)}),0)}catch(x){}}
       zoomTool(false);zoomArea(Math.min(a.x,q.x),Math.max(a.x,q.x))};
     ly.oncontextmenu=e=>{e.preventDefault();zoomTool(false)};ly.addEventListener("wheel",e=>{e.preventDefault();e.stopPropagation()},{passive:false});paintDbar()}
   function zoomArea(x0,x1){try{const c0=chart.convertFromPixel([{x:x0,y:10}],{paneId:"candle_pane"})[0],c1=chart.convertFromPixel([{x:x1,y:10}],{paneId:"candle_pane"})[0];if(!c0||!c1)return;
@@ -1759,6 +1780,8 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     /* gráfico de ticks: línea (cada punto es un tick) */
     if(isTk()){const lc="#2962ff";chart.setStyles({candle:{type:"area",area:{lineSize:1.6,lineColor:lc,smooth:false,value:"close",backgroundColor:[{offset:0,color:"rgba(41,98,255,0.16)"},{offset:1,color:"rgba(41,98,255,0.01)"}]},
       priceMark:{high:{show:false},low:{show:false}},tooltip:{showRule:"none"}}})}
+    if(hideC){const z="rgba(0,0,0,0)";chart.setStyles({candle:{bar:{upColor:z,downColor:z,noChangeColor:z,upBorderColor:z,downBorderColor:z,noChangeBorderColor:z,upWickColor:z,downWickColor:z,noChangeWickColor:z},
+      area:{lineColor:z,backgroundColor:[{offset:0,color:z},{offset:1,color:z}]},priceMark:{show:false},tooltip:{showRule:"none"}}})}
     cdl.style.fontSize=(f-0.5)+"px";cdc.style.fontSize=Math.min(f,13)+"px";AXF=f;ensureLp();if(ready&&offR!=null&&offF!==f){offF=f;fixOffR()}offF=f;placeCdl()}
   /* decimales del precio: automático o los que elija el usuario */
   const dec=()=>{const d=o.getDecimals&&o.getDecimals();return d==null||d==="auto"?(sym.pricePrecision||3):+d};
@@ -1770,12 +1793,16 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   ind.main.forEach(n=>addInd(n,"main",true));const subs=Object.keys(ind.sub);ind.sub={};subs.forEach(n=>addInd(n,"sub",true));
   loadData();
 
-  return{zoomTool:on=>zoomTool(on!==false),zoomBack:()=>zoomBack(),chart,el:root,laser:on=>setLaser(on),laserOn:()=>laserOn,laserRemote,startTool:n=>{stopBrush();startTool(n)},stopBrush:()=>stopBrush(),startBrush:()=>startBrush(),undo,redo,renderAlerts,cancelDraw:()=>cancelDraw(),
+  return{pickArea:cb=>zoomTool(true,cb),
+    /* el dibujo que estás haciendo ahora (para reflejarlo en el Modo espejo antes de soltarlo) */
+    liveDraw:()=>{if(!drawingId)return null;try{const ov=chart.getOverlayById(drawingId);if(!ov||!ov.points||!ov.points.length)return null;const L=chart.getDataList();
+      return{name:ov.name,points:ov.points.map(p=>({timestamp:p.timestamp||(L[Math.max(0,Math.min(L.length-1,p.dataIndex))]||{}).timestamp,value:p.value}))}}catch(e){return null}},
+    zoomTool:on=>zoomTool(on!==false),zoomBack:()=>zoomBack(),chart,el:root,laser:on=>setLaser(on),laserOn:()=>laserOn,laserRemote,startTool:n=>{stopBrush();startTool(n)},stopBrush:()=>stopBrush(),startBrush:()=>startBrush(),undo,redo,renderAlerts,cancelDraw:()=>cancelDraw(),
     getSymbol:()=>sym,setSymbol(s,p){if(!s||(sym&&s.ticker===sym.ticker&&s.pricePrecision===sym.pricePrecision))return;if(sym&&s.ticker!==sym.ticker)clearHist();sym=s;if(p&&p.text)per=p;loadData();try{paintBar()}catch(e){}},
     getPeriod:()=>per,getData:()=>chart.getDataList(),getRaw:()=>RAW,
     refreshXform(){if(xfNow()!==XF||XF==="renko")loadData()},setPeriod(p){if(!p||p.text===per.text)return;const a=anchorTs();per=p;loadData(a)},
     getTheme:()=>theme,setTheme(t){theme=t;applyStyles()},
-    setStyles(s){extra=s||{};applyStyles()},setDecimals(){applyDec();applyStyles()},
+    setStyles(s){extra=s||{};applyStyles()},hideCandles:on=>on===undefined?hideC:setHideCandles(on),setDecimals(){applyDec();applyStyles()},
     refreshBar:paintBar,
     setMtfButton(show,on){const b=root.querySelector('[data-a="mtf"]');b.hidden=!show;b.classList.toggle("on",!!on)},
     setDrawingBar(v){dbar.style.display=v?"":"none"},
