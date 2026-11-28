@@ -787,17 +787,16 @@ function start(){
         for(let j=i;j<Math.min(L.length,i+8);j++){const c=L[j].close;if(side==="arriba"&&c<lo-tol){res="rompió";break}if(side==="abajo"&&c>hi+tol){res="rompió";break}if(side==="arriba"&&c>hi+tol*3){res="rebotó";break}if(side==="abajo"&&c<lo-tol*3){res="rebotó";break}}
         T.push({i,ts:k.timestamp,v:side==="arriba"?k.low:side==="abajo"?k.high:k.close,res})}else if(!hit)inT=false}
     MIR.tch=T;MIR.ti=-1;
-    const show=T.slice(-40);try{MIR.kc.setGuest(show.length?{t:show.map(t=>({name:"eagDot",points:[{timestamp:t.ts,value:t.v}],extendData:{col:t.res==="rebotó"?"#22c493":t.res==="rompió"?"#f2495a":"#8a96b2",r:4.5}}))}:{},"mirT")}catch(e){}
     const nb=T.filter(t=>t.res==="rebotó").length,nr=T.filter(t=>t.res==="rompió").length,sum=MIR.w.querySelector("[data-sum]");
     const f=v=>(+v).toLocaleString("en-US",{maximumFractionDigits:3});
-    sum.hidden=false;sum.innerHTML=T.length?`<b>${lv.lo===lv.hi?f(lv.lo):f(lv.lo)+" – "+f(lv.hi)}</b> <span>(${lv.src})</span> · tocado <b>${T.length}</b> ${T.length===1?"vez":"veces"} · <i class="g">● ${nb} rebotó</i> · <i class="r">● ${nr} rompió</i>`:`<b>${f(lv.lo)}</b> <span>(${lv.src})</span> · el precio no tocó este nivel en lo cargado`}
+    sum.hidden=false;sum.innerHTML=T.length?`<b>${lv.lo===lv.hi?f(lv.lo):f(lv.lo)+" – "+f(lv.hi)}</b> <span>(${lv.src})</span> · el precio estuvo aquí <b>${T.length}</b> ${T.length===1?"vez":"veces"}`:`<b>${f(lv.lo)}</b> <span>(${lv.src})</span> · el precio no tocó este nivel en lo cargado`}
   /* lleva el espejo a la última vez (y la anterior en cada toque) que el precio estuvo en el nivel */
   function mirLast(){if(!MIR)return;if(!MIR.lv){const M=mirMain();try{const L=M.kc.chart.getDataList(),c=L[L.length-1].close;MIR.lv={lo:c,hi:c,src:"precio actual"};mirTouches(true)}catch(e){return}}
     const T=MIR.tch;if(!T.length){toast("El precio no estuvo en ese nivel en lo que hay cargado. Muévete más atrás para cargar más.");return}
     const M=mirMain();let cut=Infinity;try{const ML=M.kc.chart.getDataList(),r=M.kc.chart.getVisibleRange();cut=(ML[Math.max(0,Math.floor(r.realFrom))]||{}).timestamp||Infinity}catch(e){}
     const old=T.filter(t=>t.ts<cut);const list=old.length?old:T;MIR.ti=(MIR.ti+1)%list.length;const t=list[list.length-1-MIR.ti];
     try{const c=MIR.kc.chart;c.scrollToTimestamp(t.ts,250)}catch(e){}
-    MIR.w.querySelector('[data-a="last"]').innerHTML=`⟲ ${MIR.ti+1}/${list.length}<span> · ${t.res}</span>`;clearTimeout(MIR.lbT);MIR.lbT=setTimeout(()=>{if(MIR)MIR.w.querySelector('[data-a="last"]').innerHTML="⟲<span> Última vez aquí</span>"},6000)}
+    MIR.w.querySelector('[data-a="last"]').innerHTML=`⟲ ${MIR.ti+1}/${list.length}`;clearTimeout(MIR.lbT);MIR.lbT=setTimeout(()=>{if(MIR)MIR.w.querySelector('[data-a="last"]').innerHTML="⟲<span> Última vez aquí</span>"},6000)}
   /* fantasma: las velas del espejo (zona elegida o lo que ves en el espejo) encima de tu gráfico, al mismo precio; termina en tu última vela y sigue con "lo que pasó después" */
   function mirGhost(force){if(!MIR)return;const M=mirMain();if(!MIR.ghost){try{M.kc.setGuest({},"mirG")}catch(e){}MIR.gKey="";return}
     try{const L=MIR.kc.chart.getDataList();if(!L.length)return;let i0,i1;if(MIR.zone){i0=L.findIndex(k=>k.timestamp>=MIR.zone.t0);i1=L.findIndex(k=>k.timestamp>=MIR.zone.t1)}else{const r=MIR.kc.chart.getVisibleRange();i0=Math.max(0,Math.floor(r.realFrom));i1=Math.min(L.length-1,Math.ceil(r.realTo)-1)}
