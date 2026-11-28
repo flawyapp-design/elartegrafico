@@ -725,19 +725,21 @@ function start(){
         <span class="mw-b"><button data-a="last" title="Llevar el espejo a la última vez que el precio estuvo en este nivel">⟲<span> Última vez aquí</span></button><button data-a="zone" title="Encierra con un recuadro la parte del pasado que quieres usar como espejo">⬚<span> Zona</span></button><button data-a="clean" title="Limpio: sin precio ni hora, solo las velas. Tócalo para ver el precio y la hora otra vez">✦<span> Limpio</span></button><button data-a="ghost" title="Fantasma: las velas del espejo transparentes encima de tu gráfico, al mismo precio">👻</button><button data-a="back" title="Más atrás">◀◀</button>
         <span class="mw-sz"><button data-sz="s" title="Pequeño">S</button><button data-sz="m" title="Mediano">M</button><button data-sz="l" title="Grande">L</button></span><button data-a="min" title="Minimizar">–</button><button data-a="x" title="Cerrar el espejo">✕</button></span></div>
       <div class="mw-sum" data-sum hidden></div><div class="mw-c"><div class="kc"></div></div><i class="mw-rz" title="Arrastra para cambiar el tamaño"></i>`;
-    document.body.appendChild(w);
-    if(SAVE.mirClean!==false)w.classList.add("clean");
-    const kc=window.EAGWidget({container:w.querySelector(".kc"),getClean:()=>SAVE.mirClean!==false,symbol:findInfo(sy),period:perFind(tf),datafeed:Datafeed(),theme:CF().theme,timezone:TZ,magnet:SAVE.magnet,
+    /* va junto al menú de temporalidades para que ese menú salga por encima de la ventana */
+    (pop.parentNode||document.body).appendChild(w);
+    if(SAVE.mirClean===true)w.classList.add("clean");
+    const kc=window.EAGWidget({container:w.querySelector(".kc"),getClean:()=>SAVE.mirClean===true,symbol:findInfo(sy),
+      onTFClick:a=>{const P={kc:MIR&&MIR.kc};if(!P.kc)return;pop.hidden||pop.dataset.for!=="tf"?openTF(P,a):closePop()},onPickTF:t=>{try{MIR.kc.setPeriod(perOf(t))}catch(e){}},period:perFind(tf),datafeed:Datafeed(),theme:CF().theme,timezone:TZ,magnet:SAVE.magnet,
       getFavTF:()=>SAVE.tfFav,drawTfOnly:()=>!!SAVE.cfg.drawTf,getToolStyle:n=>(SAVE.toolStyles||{})[n],
       onDrawingsChange:tk=>panes.forEach(q=>{try{if(q.kc&&q.kc.getSymbol().ticker===tk)q.kc.reloadDrawings()}catch(e){}})});
-    MIR={w,kc,sym:sy,tf,ownTf:false,T:0,lv:null,tch:[],ti:-1,zone:null,ghost:false,hov:null,lastDraw:"",gKey:""};
+    MIR={w,kc,sym:sy,tf,ptf:tf,ownTf:false,T:0,lv:null,tch:[],ti:-1,zone:null,ghost:false,hov:null,lastDraw:"",gKey:""};
     setTimeout(()=>{try{kc.setStyles(styFor());kc.setDrawingBar&&kc.setDrawingBar(false)}catch(e){}},0);
     mirPlace(g);mirWire();document.documentElement.classList.add("mir-on");const b=document.getElementById("mirb");b&&b.classList.add("on");
     MIR.T=setInterval(mirTick,700);mirLoop();
     if(z0){setTimeout(()=>mirSetZone(z0,true),700);toast("🪞 Listo: esa zona queda en el espejo. Vuelve al presente y marca viéndola.");try{P0.kc.chart.scrollToRealTime(400)}catch(e){}}
     else{setTimeout(()=>mirBack(3),1100);toast("🪞 Espejo abierto.")}}
   /* pone una zona como espejo: la ventana muestra ese tramo y la marca con un recuadro */
-  async function mirSetZone(z,fit){if(!MIR)return;MIR.zone=z;
+  async function mirSetZone(z,fit){if(!MIR)return;MIR.zone=z;window.__mz=z;
     if(fit){try{await MIR.kc.fitRange(z.t0,z.t1)}catch(e){}if(!MIR)return}
     MIR.kc.setGuest({z:[{name:"eagRect",points:[{timestamp:z.t0,value:z.hi},{timestamp:z.t1,value:z.lo}],extendData:{fill:"rgba(226,181,92,.06)",noAxis:true},styles:{rect:{color:"rgba(226,181,92,.06)",borderColor:"rgba(226,181,92,.7)",borderStyle:"dashed"}}}]},"mirZ");
     MIR.lv={lo:z.lo,hi:z.hi,src:"zona"};mirTouches(true);mirPaintBtns();mirGhost(true)}
@@ -763,11 +765,11 @@ function start(){
     w.querySelector('[data-a="last"]').onclick=()=>mirLast();
     w.querySelector('[data-a="zone"]').onclick=()=>{if(MIR.zone){MIR.zone=null;MIR.kc.setGuest({},"mirZ");mirPaintBtns();mirGhost(true);toast("Zona del espejo quitada.");return}
       try{MIR.kc.pickArea(z=>{if(!MIR)return;mirSetZone(z,false);toast("⬚ Zona del espejo elegida.")})}catch(e){}};
-    w.querySelector('[data-a="clean"]').onclick=()=>{SAVE.mirClean=SAVE.mirClean===false;save();w.classList.toggle("clean",SAVE.mirClean);try{MIR.kc.restyle();MIR.kc.chart.resize()}catch(e){}mirPaintBtns();toast(SAVE.mirClean?"✦ Espejo limpio: sin precio ni hora.":"Espejo con precio y hora.")};
+    w.querySelector('[data-a="clean"]').onclick=()=>{SAVE.mirClean=SAVE.mirClean!==true;save();w.classList.toggle("clean",SAVE.mirClean);try{MIR.kc.restyle();MIR.kc.chart.resize()}catch(e){}mirPaintBtns();toast(SAVE.mirClean?"✦ Espejo limpio: sin precio ni hora.":"Espejo con precio y hora.")};
     w.querySelector('[data-a="ghost"]').onclick=()=>{MIR.ghost=!MIR.ghost;mirPaintBtns();mirGhost(true);toast(MIR.ghost?"👻 Fantasma: las velas del espejo se ven encima de tu gráfico, al mismo precio, con lo que pasó después.":"Fantasma apagado.")};
     if(window.ResizeObserver){const ro=new ResizeObserver(()=>{try{w.classList.toggle("nw",w.offsetWidth<600);w.classList.toggle("xnw",w.offsetWidth<420);MIR&&MIR.kc.chart.resize()}catch(e){}});ro.observe(w);ro.observe(w.querySelector(".mw-c"));MIR.ro=ro}
     mirPaintBtns()}
-  function mirPaintBtns(){if(!MIR)return;const q=s=>MIR.w.querySelector(s);q('[data-a="ghost"]').classList.toggle("on",MIR.ghost);q('[data-a="clean"]').classList.toggle("on",SAVE.mirClean!==false);q('[data-a="zone"]').classList.toggle("on",!!MIR.zone);q('[data-a="zone"]').innerHTML=MIR.zone?"⬚<span> Quitar zona</span>":"⬚<span> Zona</span>"}
+  function mirPaintBtns(){if(!MIR)return;const q=s=>MIR.w.querySelector(s);q('[data-a="ghost"]').classList.toggle("on",MIR.ghost);q('[data-a="clean"]').classList.toggle("on",SAVE.mirClean===true);q('[data-a="zone"]').classList.toggle("on",!!MIR.zone);q('[data-a="zone"]').innerHTML=MIR.zone?"⬚<span> Quitar zona</span>":"⬚<span> Zona</span>"}
   function mirBack(screens){try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange(),n=Math.max(20,r.realTo-r.realFrom);
     /* nunca más atrás que lo cargado: siempre queda una pantalla llena de velas (al llegar al borde se cargan más) */
     const end=Math.round(r.realTo)-1,to=Math.max(Math.min(L.length-1,Math.ceil(n)+2),end-Math.round(n*screens));c.scrollToDataIndex(to,300)}catch(e){}}
@@ -809,9 +811,10 @@ function start(){
       const ML=M.kc.chart.getDataList();if(!ML.length)return;const n=i1-i0+1,start=ML.length-n;const key=[i0,i1,ML.length].join("|");if(!force&&key===MIR.gKey)return;MIR.gKey=key;
       M.kc.setGuest({g:[{name:"eagGhost",points:[{timestamp:ML[Math.max(0,start)].timestamp,value:ML[ML.length-1].close}],extendData:{c:C,i0:start,n}}]},"mirG")}catch(e){}}
   function mirTick(){if(!MIR)return;const M=mirMain();let ns,nt,ps,pt;try{ns=M.kc.getSymbol().ticker;nt=M.kc.getPeriod().text;ps=MIR.kc.getSymbol().ticker;pt=MIR.kc.getPeriod().text}catch(e){return}
-    if(ns!==MIR.sym){MIR.sym=ns;MIR.tf=nt;MIR.ownTf=false;MIR.zone=null;MIR.lv=null;try{MIR.kc.setSymbol(findInfo(ns),perFind(nt));MIR.kc.setGuest({},"mirZ");MIR.kc.setGuest({},"mirT")}catch(e){}mirPaintBtns();setTimeout(()=>mirBack(3),1100);return}
-    if(nt!==MIR.tf){MIR.tf=nt;if(!MIR.ownTf){try{MIR.kc.setPeriod(perFind(nt))}catch(e){}MIR.zone=null;setTimeout(()=>mirBack(3),1100)}return}
-    if(pt!==MIR.tf&&!MIR.ownTf)MIR.ownTf=true;
+    if(ns!==MIR.sym){MIR.sym=ns;MIR.tf=nt;MIR.ptf=nt;MIR.ownTf=false;MIR.zone=null;MIR.lv=null;try{MIR.kc.setSymbol(findInfo(ns),perFind(nt));MIR.kc.setGuest({},"mirZ")}catch(e){}mirPaintBtns();setTimeout(()=>mirBack(3),1100);return}
+    if(nt!==MIR.tf){MIR.tf=nt;if(!MIR.ownTf){try{MIR.kc.setPeriod(perFind(nt))}catch(e){}}return}
+    /* la temporalidad del espejo cambió (sola o porque la cambiaste dentro): vuelve a mostrar la zona marcada */
+    if(pt!==MIR.ptf){MIR.ptf=pt;if(pt!==MIR.tf)MIR.ownTf=true;else MIR.ownTf=false;const z=MIR.zone;if(z)setTimeout(()=>{if(MIR&&MIR.zone===z)mirSetZone(z,true)},900);else setTimeout(()=>mirBack(3),1100);return}
     try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange();const a=L[Math.max(0,Math.floor(r.realFrom))],b=L[Math.min(L.length-1,Math.ceil(r.realTo)-1)];
       const f=t=>new Date(t).toLocaleDateString("es-CO",{day:"numeric",month:"short"})+(/[mH]$/.test(pt)?" "+new Date(t).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):"");
       const sp=MIR.w.querySelector("[data-rng]");if(sp&&a&&b)sp.textContent=`Pasado · ${f(a.timestamp)} – ${f(b.timestamp)}${MIR.ownTf?" · "+pt:""}`}catch(e){}
