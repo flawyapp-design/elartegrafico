@@ -1447,6 +1447,17 @@ html.m5 .swp-chip{top:calc(50px + env(safe-area-inset-top));left:auto;right:8px;
 .aud-tap{position:fixed;left:50%;bottom:calc(var(--m5h,0px) + 90px);transform:translateX(-50%);z-index:10096;min-height:54px;padding:0 24px;border-radius:16px;border:0;background:#2962ff;color:#fff;font-family:inherit;font-weight:800;font-size:16px;cursor:pointer;box-shadow:0 14px 40px rgba(41,98,255,.55);animation:swpP 1.2s ease-in-out infinite}
 
 .chb .badge.grp{background:#2962ff}
+
+/* modo espejo */
+.mirb.on{border-color:#2962ff!important;color:#5b9bff!important;background:rgba(41,98,255,.14)!important}
+.mir-tag{position:absolute;top:46px;right:72px;max-width:calc(100% - 150px)!important;z-index:8;display:flex;align-items:center;gap:6px;max-width:calc(100% - 12px);box-sizing:border-box;padding:4px 6px 4px 10px;border-radius:10px;background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--line2);font-size:12px;color:var(--mut);box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:nowrap}
+.mir-tag b{color:var(--fg);font-size:12.5px;display:flex;align-items:center;gap:6px}.mir-tag.past{border-color:rgba(179,136,255,.55)}.mir-tag.past b{color:#c9a8ff}
+.mir-tag.now b i{width:8px;height:8px;border-radius:50%;background:#f23645;box-shadow:0 0 0 4px rgba(242,54,69,.18)}
+.mir-tag span{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto}.mir-tag b,.mir-tag button,.mir-tag input{flex:none}
+.mir-tag button,.mir-tag input{height:26px;border-radius:7px;border:1px solid var(--line2);background:var(--bg2);color:var(--fg);font-family:inherit;font-size:12px;cursor:pointer;padding:0 8px}
+.mir-tag input{width:118px;padding:0 4px;color-scheme:dark}
+html.mir-on .grid>.pane{position:relative}
+@media (max-width:640px){.mir-tag{top:40px;right:58px}.mir-tag input{width:30px}.mir-tag span{max-width:90px}.mir-tag.now span{display:none}}
 </style>
 </head>
 <body>

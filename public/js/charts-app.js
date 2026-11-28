@@ -253,6 +253,7 @@ function start(){
     <header class="top" id="top">
       <a class="brand" href="${ACAD}" title="Volver a la academia"><img src="assets/logo_circle.webp" alt=""><b>EAG <span>Charts</span></b></a>
       <div class="lay" role="group" aria-label="Distribución">${LAYS.map(([k,n,svg,t])=>`<button data-l="${k}" class="${(n>2||k==="l2")&&k!=="mtf"?"dk":""}${k==="mtf"?" mtfb":""}" title="${t}"><svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.4">${svg}</svg>${k==="mtf"?'<span class="t">Multi-TF</span>':""}</button>`).join("")}</div>
+      <button class="btn mirb" id="mirb" title="Modo espejo: divide el gráfico en Pasado y Presente para ver zonas viejas mientras marcas en vivo (lo que marques sale en los dos)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M7 14l2-3 2 2"/><path d="M14 13l2-4 3 5"/></svg><span class="t">Espejo</span></button>
       <button class="btn pfb" id="pfb" title="Perfil de trabajo: cada perfil guarda sus propios gráficos, mercados y dibujos. Toca para cambiar entre Operativa, Análisis o crear otro"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg><span class="pfk">Perfil:</span><span class="pfn" id="pfn"></span>${ICON.caret}</button>
       <span class="st" id="st"><i></i><span>Conectando…</span></span>
       <span class="grow"></span>
@@ -448,6 +449,7 @@ function start(){
       profGo(id,b.dataset.mk==="copy"?liveSnap():{ws:{},draw:{}})});
     const fi=pop.querySelector(".pfin");if(fi){fi.onkeydown=e=>{e.stopPropagation();if(e.key==="Enter"){const k=pop.querySelector("[data-okren],[data-mk]");k&&k.click()}};setTimeout(()=>fi.focus(),30)}
     showPop(anchor,"left")}
+  {const mb=$("#mirb");mb&&(mb.onclick=e=>{e.stopPropagation();window.__eagMirror&&window.__eagMirror.toggle()})}
   $("#pfb").onclick=e=>{e.stopPropagation();if(!pop.hidden&&pop.dataset.for==="prof")return closePop();openProf($("#pfb"))};
   paintProf();
   /* ---------- en vivo: avisa al panel de admin que esta persona está usando los charts (cada 45 s, y al cambiar de mercado) ---------- */
@@ -697,6 +699,54 @@ function start(){
     if(k==="mtf"&&MTFS[0]&&MTFS[0].el.classList.contains("pstrip"))destroyMTF(0);syncStrips();
     setActive(active);placeSplits();relayout();
   }
+  /* ---------- MODO ESPEJO ----------
+     Divide en dos el mismo mercado: a la izquierda (arriba en el celular) "Pasado", que mueves libre hacia atrás,
+     y a la derecha "Presente", en vivo. Lo que marcas en uno aparece en el otro (los dibujos son del mercado).
+     En el Pasado se ve el precio actual como línea. El Pasado sigue al Presente si cambias de mercado o temporalidad
+     (si le cambias la temporalidad al Pasado, queda con la suya). Al salir vuelves a tu vista de antes. */
+  let MIR=null;
+  function mirOn(){if(MIR)return mirOff();const P0=panes[active]||panes[0];let sy,tf;try{sy=P0.kc.getSymbol().ticker;tf=P0.kc.getPeriod().text}catch(e){return}
+    MIR={prev:lay,prevAct:active,sym:sy,tf,ownTf:false,T:0,els:[]};
+    const k=DEV==="cel"?"l2v":"l2";setLayout(k);
+    /* 0 = Pasado, 1 = Presente (el que tenías) */
+    const past=panes[0],now=panes[1];
+    try{const pp=perFind(tf);if(now.kc.getSymbol().ticker!==sy||now.kc.getPeriod().text!==tf)now.kc.setSymbol(findInfo(sy),pp);if(past.kc.getSymbol().ticker!==sy||past.kc.getPeriod().text!==tf)past.kc.setSymbol(findInfo(sy),pp)}catch(e){}
+    setActive(1);document.documentElement.classList.add("mir-on");document.getElementById("mirb").classList.add("on");
+    MIR.els=[mirTag(past,"past"),mirTag(now,"now")];
+    setTimeout(()=>mirBack(3),900);MIR.T=setInterval(mirTick,800);mirTick();
+    toast("🪞 Modo espejo: muévete hacia atrás en «Pasado» y marca en «Presente». Lo que marques sale en los dos.")}
+  function mirOff(){if(!MIR)return;clearInterval(MIR.T);MIR.els.forEach(e=>e.remove());try{panes[0].kc.setGuest({},"mirror")}catch(e){}
+    const m=MIR;MIR=null;document.documentElement.classList.remove("mir-on");document.getElementById("mirb").classList.remove("on");
+    /* el Presente vuelve a ser tu gráfico principal */
+    try{const n=panes[1].kc,P0=panes[0].kc;const sy=n.getSymbol().ticker,tf=n.getPeriod().text;if(P0.getSymbol().ticker!==sy||P0.getPeriod().text!==tf)P0.setSymbol(findInfo(sy),perFind(tf))}catch(e){}
+    setLayout(m.prev==="l2"||m.prev==="l2v"?"l1":m.prev);setActive(0);setTimeout(()=>{try{panes[0].kc.chart.scrollToRealTime(200)}catch(e){}},400)}
+  function mirBack(screens){try{const c=panes[0].kc.chart,r=c.getVisibleRange(),n=Math.max(20,r.realTo-r.realFrom);c.scrollByDistance(n*screens*c.getBarSpace(),300)}catch(e){}}
+  function mirTag(p,kind){const el=document.createElement("div");el.className="mir-tag "+kind;
+    el.innerHTML=kind==="past"?`<b>⟲ Pasado</b><span data-rng></span><button data-mb title="Más atrás">◀◀</button><input type="date" data-md aria-label="Ir a una fecha" title="Ir a una fecha"><button data-mt title="Volver a donde va el Presente">⇥</button>`
+      :`<b><i></i>Presente</b><span>en vivo</span><button data-mx title="Salir del modo espejo">Salir</button>`;
+    p.el.appendChild(el);
+    const q=s=>el.querySelector(s);
+    if(kind==="past"){q("[data-mb]").onclick=()=>mirBack(1);q("[data-mt]").onclick=()=>{try{panes[0].kc.chart.scrollToRealTime(300)}catch(e){}};
+      q("[data-md]").onchange=e=>{const v=e.target.value;if(!v)return;const t=new Date(v+"T12:00:00").getTime();try{const c=panes[0].kc.chart,L=c.getDataList();if(L.length&&t<L[0].timestamp){toast("Esa fecha todavía no está cargada: muévete hacia atrás y carga más velas.")}c.scrollToTimestamp(t,300)}catch(x){}}}
+    else q("[data-mx]").onclick=()=>mirOff();
+    return el}
+  function mirTick(){if(!MIR)return;const past=panes[0],now=panes[1];if(!past||!now)return mirOff();
+    /* si elegiste otra distribución, el modo espejo se apaga sin tocar lo que elegiste */
+    if(lay!=="l2"&&lay!=="l2v"){clearInterval(MIR.T);MIR.els.forEach(e=>e.remove());try{past.kc.setGuest({},"mirror")}catch(e){}MIR=null;document.documentElement.classList.remove("mir-on");const b=document.getElementById("mirb");b&&b.classList.remove("on");return}
+    let ns,nt,ps,pt;try{ns=now.kc.getSymbol().ticker;nt=now.kc.getPeriod().text;ps=past.kc.getSymbol().ticker;pt=past.kc.getPeriod().text}catch(e){return}
+    /* el Pasado sigue al Presente */
+    if(ns!==MIR.sym){MIR.sym=ns;MIR.tf=nt;MIR.ownTf=false;try{past.kc.setSymbol(findInfo(ns),perFind(nt))}catch(e){}setTimeout(()=>mirBack(3),900);return}
+    if(nt!==MIR.tf){MIR.tf=nt;if(!MIR.ownTf){try{past.kc.setPeriod(perFind(nt))}catch(e){}setTimeout(()=>mirBack(3),900)}return}
+    if(pt!==MIR.tf&&!MIR.ownTf)MIR.ownTf=true;
+    if(ps!==ns){try{past.kc.setSymbol(findInfo(ns),perFind(MIR.ownTf?pt:nt))}catch(e){}}
+    /* rango de fechas que estás viendo en el Pasado */
+    try{const c=past.kc.chart,L=c.getDataList(),r=c.getVisibleRange();const a=L[Math.max(0,Math.floor(r.realFrom))],b=L[Math.min(L.length-1,Math.ceil(r.realTo)-1)];
+      const f=t=>new Date(t).toLocaleDateString("es-CO",{day:"numeric",month:"short"})+(pt&&/[mH]$/.test(pt)?" "+new Date(t).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):"");
+      const sp=MIR.els[0]&&MIR.els[0].querySelector("[data-rng]");if(sp&&a&&b)sp.textContent=`${f(a.timestamp)} – ${f(b.timestamp)}${MIR.ownTf?" · "+pt:""}`;
+      /* línea del precio actual en el Pasado */
+      const NL=now.kc.chart.getDataList(),last=NL[NL.length-1];if(last&&(MIR.lp!==last.close)){MIR.lp=last.close;
+        past.kc.setGuest({p:[{name:"horizontalStraightLine",points:[{timestamp:L[0]?L[0].timestamp:last.timestamp,value:last.close}],styles:{line:{color:"#2962ff",style:"dashed",dashedValue:[6,4],size:1}},extendData:{lbl:{t:"Precio actual",c:"#5b9bff",s:11,b:true}}}]},"mirror")}}catch(e){}}
+  window.__eagMirror={on:()=>{if(!MIR)mirOn()},off:mirOff,toggle:()=>MIR?mirOff():mirOn(),state:()=>MIR&&{sym:MIR.sym,tf:MIR.tf,own:MIR.ownTf}};
   /* diseños: solo se ve el que estás usando (y Multi-TF); al tocarlo se despliegan los demás */
   {const L=document.querySelector(".lay");L.classList.add("compact");
     const close=()=>L.classList.remove("open");
