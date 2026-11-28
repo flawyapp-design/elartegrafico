@@ -22,7 +22,9 @@ const INV=o=>{try{if(window.EAGSocial&&window.EAGSocial.invite){window.EAGSocial
 
 /* ======================== PROFE ======================== */
 async function tVoice(on){if(on===T.voice)return;
-  if(on){const m=await B.getMic();if(!m)return;T.mic=m;T.muted=false;try{T.ctx=new(window.AudioContext||window.webkitAudioContext)();T.mSrc=T.ctx.createMediaStreamSource(m)}catch(e){toast("Tu navegador no deja mezclar audio.");m.getTracks().forEach(t=>t.stop());return}
+  if(on){/* el mezclador se crea YA (dentro del toque); si se creaba después de pedir el micrófono quedaba en pausa y los alumnos oían silencio */
+    let ctx=null;try{ctx=new(window.AudioContext||window.webkitAudioContext)();B.regCtx&&B.regCtx(ctx);ctx.resume&&ctx.resume().catch(()=>{})}catch(e){}
+    const m=await B.getMic();if(!m){try{ctx&&ctx.close()}catch(e){}return}T.mic=m;T.muted=false;try{T.ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();if(T.ctx.state==="suspended")T.ctx.resume().catch(()=>{});T.mSrc=T.ctx.createMediaStreamSource(m)}catch(e){toast("Tu navegador no deja mezclar audio.");m.getTracks().forEach(t=>t.stop());return}
     T.voice=true;cast("c-hb",hbPl());toast("🎙 Abriste la voz de la clase. Los alumnos con el Modo Clase te escuchan al tocar «Escuchar».");}
   else{T.voice=false;Object.keys(T.peers).forEach(dropT);T.floor.clear();cast("c-voff",{});if(T.mic)T.mic.getTracks().forEach(t=>t.stop());T.mic=null;try{T.ctx&&T.ctx.close()}catch(e){}T.ctx=null;T.mSrc=null;toast("Cerraste la voz de la clase.")}
   paint()}
@@ -36,7 +38,7 @@ async function tJoin(id,name){if(!T.voice||!T.ctx)return;dropT(id);
   const pr=T.peers[id]={pc,dest,name,mix:new Set(),ice:[],src:null,audio:null,at:Date.now()};
   pc.addTrack(dest.stream.getAudioTracks()[0],dest.stream);
   pc.onicecandidate=e=>{if(e.candidate)cast("c-ice",{to:id,c:e.candidate.toJSON?e.candidate.toJSON():e.candidate})};
-  pc.ontrack=e=>{const st=e.streams[0]||new MediaStream([e.track]);let a=pr.audio;if(!a){a=pr.audio=new Audio();a.autoplay=true;a.playsInline=true}a.srcObject=st;a.play().catch(()=>{});
+  pc.ontrack=e=>{const st=e.streams[0]||new MediaStream([e.track]);let a=pr.audio;if(!a){a=pr.audio=B.audioEl?B.audioEl():new Audio();a.autoplay=true;a.playsInline=true}a.srcObject=st;B.playEl?B.playEl(a,"Toca aquí para escuchar al alumno"):a.play().catch(()=>{});
     try{pr.src=T.ctx.createMediaStreamSource(st)}catch(x){}remix()};
   pc.onconnectionstatechange=()=>{if(pc.connectionState==="failed"||pc.connectionState==="closed"){dropT(id);paint()}};
   try{const o=await pc.createOffer();await pc.setLocalDescription(o);cast("c-offer",{to:id,sdp:{type:pc.localDescription.type,sdp:pc.localDescription.sdp}})}catch(e){}
@@ -136,13 +138,13 @@ function svSet(on){on=!!on&&A.pen&&inC();if(on===SV.on)return;SV.on=on;clearInte
 
 /* ======================== ALUMNO ======================== */
 async function aListen(on){if(on===A.listen)return;
-  if(on){if(!A.voice){toast("El profe todavía no abrió la voz.");return}A.listen=true;A.audio=A.audio||new Audio();A.audio.autoplay=true;A.audio.playsInline=true;try{A.audio.play().catch(()=>{})}catch(e){}cast("c-join",{});toast("🎧 Conectando con el profe…");setTimeout(()=>{if(A.listen&&!A.pc)cast("c-join",{})},4000)}
+  if(on){if(!A.voice){toast("El profe todavía no abrió la voz.");return}A.listen=true;A.audio=A.audio||(B.audioEl?B.audioEl():new Audio());A.audio.autoplay=true;A.audio.playsInline=true;try{A.audio.play().catch(()=>{})}catch(e){}cast("c-join",{});toast("🎧 Conectando con el profe…");setTimeout(()=>{if(A.listen&&!A.pc)cast("c-join",{})},4000)}
   else{A.listen=false;aDrop();cast("c-leave",{})}
   paint()}
 function aDrop(){try{A.pc&&A.pc.close()}catch(e){}A.pc=null;A.tr=null;if(A.audio)A.audio.srcObject=null;if(A.mic){A.mic.getTracks().forEach(t=>t.stop());A.mic=null}A.floor=false}
 async function aOffer(p){if(!A.listen)return;aDrop();const pc=A.pc=new RTCPeerConnection({iceServers:B.ice()});A.ice=[];
   pc.onicecandidate=e=>{if(e.candidate)cast("c-ice",{to:p.from,c:e.candidate.toJSON?e.candidate.toJSON():e.candidate})};
-  pc.ontrack=e=>{const st=e.streams[0]||new MediaStream([e.track]);A.audio.srcObject=st;A.audio.play().catch(()=>toast("Toca la pantalla para escuchar al profe."));};
+  pc.ontrack=e=>{const st=e.streams[0]||new MediaStream([e.track]);A.audio.srcObject=st;B.playEl?B.playEl(A.audio,"Toca aquí para escuchar al profe"):A.audio.play().catch(()=>toast("Toca la pantalla para escuchar al profe."));};
   pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected"){toast("🎧 Estás escuchando al profe.");paint()}if(pc.connectionState==="failed"){toast("No se pudo conectar el audio (tu red lo bloquea).");}};
   try{await pc.setRemoteDescription(p.sdp);A.tr=pc.getTransceivers()[0];if(A.tr)A.tr.direction="sendrecv";const a=await pc.createAnswer();await pc.setLocalDescription(a);
     cast("c-answer",{to:p.from,sdp:{type:pc.localDescription.type,sdp:pc.localDescription.sdp}});(A.ice||[]).forEach(c=>pc.addIceCandidate(c).catch(()=>{}));A.ice=null}catch(e){}}
@@ -183,7 +185,8 @@ function onEv(ev,p){if(!p||!p.from||p.from===ME.id)return;tick++;
     {const want=penOn(p);if(want!==A.pen&&inC())penSet(want)}
     if((p.rp&&!A.rpOn)||(!p.rp&&A.rpOn))aRp(p.rp);
     if(((p.wall&&p.wall.id)||null)!==SW.id)swSet(p.wall);
-    if(A.voice&&!was&&inC()&&!A.listen){if(!INV({kind:"clase",kicker:"Voz de la clase",title:"El profe abrió la voz",sub:"Toca para escucharlo",key:"voz",times:4,hint:"Solo escuchas: no se te pide el micrófono. Si quieres hablar, levanta la mano ✋.",yes:"🎧 Escuchar",onYes:()=>aListen(true)}))toast("🎙 El profe abrió la voz de la clase: toca «Escuchar».")}if(!A.voice&&A.listen){aDrop();A.listen=false}paint()}
+    if(!A.voice)A.vAsk=false;
+    if(A.voice&&!A.vAsk&&inC()&&!A.listen){A.vAsk=true;if(!INV({kind:"clase",kicker:"Voz de la clase",title:"El profe abrió la voz",sub:"Toca para escucharlo",key:"voz",times:4,hint:"Solo escuchas: no se te pide el micrófono. Si quieres hablar, levanta la mano ✋.",yes:"🎧 Escuchar",onYes:()=>aListen(true)}))toast("🎙 El profe abrió la voz de la clase: toca «Escuchar».")}if(!A.voice&&A.listen){aDrop();A.listen=false}paint()}
   else if(ev==="c-rp"){aRp(p.rp)}
   else if(ev==="c-watch"){if(p.to===ME.id)svSet(!!p.on)}
   else if(ev==="c-wall"){swSet(p.w)}

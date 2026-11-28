@@ -644,6 +644,24 @@ function vlist(anchor,refresh){const old=document.querySelector(".vlist");if(old
   el.querySelectorAll("[data-vp]").forEach(b=>(b.onclick=b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();vpop(b.dataset.vp,b)}));
   setTimeout(()=>addEventListener("pointerdown",function f(e){if(!el.isConnected){removeEventListener("pointerdown",f,true);return}if(!el.contains(e.target)&&!e.target.closest(".vpop,[data-vlist]")){el.remove();removeEventListener("pointerdown",f,true)}},true),0)}
 
+/* ===================== audio desbloqueado ===================== 
+   iPhone/Safari (y Chrome si no tocaste la página) no dejan sonar un audio creado "solo", por ejemplo cuando
+   llega la voz de la otra persona segundos después. Con tu primer toque en la página se activa el audio y se
+   dejan listos varios reproductores; las llamadas y la clase usan esos. Si aun así el navegador lo bloquea,
+   sale un botón grande "Toca para escuchar". */
+const SIL="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+const APOOL=[],ACTXS=new Set();let audUnlocked=false,tapBox=null;const pending=new Set();
+function regCtx(c){if(c)ACTXS.add(c);return c}
+function unlockAudio(){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();ACTXS.add(actx)}catch(e){}
+  ACTXS.forEach(c=>{try{if(c.state==="suspended")c.resume().catch(()=>{})}catch(e){}});
+  while(APOOL.length<6){const a=new Audio();a.playsInline=true;a.setAttribute("playsinline","");a.src=SIL;const pr=a.play();if(pr&&pr.then)pr.then(()=>a.pause()).catch(()=>{});APOOL.push(a)}
+  audUnlocked=true;pending.forEach(a=>{a.play().then(()=>pending.delete(a)).catch(()=>{})});if(!pending.size&&tapBox){tapBox.remove();tapBox=null}}
+["pointerdown","touchend","keydown","click"].forEach(t=>addEventListener(t,unlockAudio,{capture:true,passive:true}));
+function audioEl(){const a=APOOL.shift()||new Audio();a.autoplay=true;a.playsInline=true;a.setAttribute("playsinline","");a.removeAttribute("src");try{a.src=""}catch(e){}if(!a.isConnected){a.style.display="none";document.body.appendChild(a)}setTimeout(()=>{if(APOOL.length<3&&audUnlocked)unlockAudio()},0);return a}
+function playEl(a,msg){if(!a)return;const pr=a.play();if(pr&&pr.catch)pr.catch(()=>{pending.add(a);needTap(msg)})}
+function needTap(msg){if(tapBox)return;tapBox=document.createElement("button");tapBox.type="button";tapBox.className="aud-tap";tapBox.innerHTML=`🔊 ${esc(msg||"Toca aquí para escuchar")}`;
+  tapBox.onclick=()=>{unlockAudio();pending.forEach(a=>a.play().catch(()=>{}));pending.clear();if(tapBox){tapBox.remove();tapBox=null}};document.body.appendChild(tapBox)}
+
 /* ===================== voz (WebRTC) ===================== */
 function ice(){const s=(window.__site0||{});const L=[{urls:["stun:stun.l.google.com:19302","stun:stun1.l.google.com:19302"]}];
   if(Array.isArray(s.iceServers))L.push(...s.iceServers);else if(s.turnUrl)L.push({urls:s.turnUrl,username:s.turnUser||"",credential:s.turnPass||""});return L}
@@ -705,7 +723,7 @@ async function enterVoice(room,kind,chatRoom){const stream=await getMic();if(!st
 function newPC(id,name){const pc=new RTCPeerConnection({iceServers:ice()});const pr=call.peers[id]=Object.assign(call.peers[id]||{},{pc,name,at:Date.now()});
   call.stream.getTracks().forEach(t=>pc.addTrack(t,call.stream));
   pc.onicecandidate=e=>{if(e.candidate&&call)cast(call.room,"v-ice",{to:id,c:e.candidate.toJSON?e.candidate.toJSON():e.candidate})};
-  pc.ontrack=e=>{let a=pr.audio;if(!a){a=pr.audio=new Audio();a.autoplay=true;a.playsInline=true}a.srcObject=e.streams[0];a.muted=!!pr.off;a.volume=volOf(id);a.play().catch(()=>{});
+  pc.ontrack=e=>{let a=pr.audio;if(!a){a=pr.audio=audioEl()}a.srcObject=e.streams[0]||new MediaStream([e.track]);a.muted=!!pr.off;a.volume=volOf(id);playEl(a,"Toca aquí para escuchar la llamada");
     try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();const src=actx.createMediaStreamSource(e.streams[0]);const an=actx.createAnalyser();an.fftSize=256;src.connect(an);pr.an=an}catch(x){}};
   pc.onconnectionstatechange=()=>{if(!call)return;if(pc.connectionState==="connected"){stopRingOut();SND.play("join",true);paintShareBar()}
     if(pc.connectionState==="failed"){X.toast(`No se pudo conectar el audio con ${esc(name||"esa persona")} (su red lo bloquea).`);dropPeer(id)}};
@@ -852,6 +870,6 @@ window.EAGSocial={
   panesChanged(){applyShare()},
   laser(pt){if(share&&pt&&(pt.sym||pt.off))cast(share.room,"laser",{pt})},
   open:r=>open(r),dm:(id,n)=>startDM(id,n),
-  bus:{cast:(r,e,p)=>cast(r,e,p),sub:(r,f)=>sub(r,f),unsub:r=>unsub(r),ice:()=>ice(),getMic:()=>getMic(),me:()=>ME},
+  bus:{cast:(r,e,p)=>cast(r,e,p),sub:(r,f)=>sub(r,f),unsub:r=>unsub(r),ice:()=>ice(),getMic:()=>getMic(),me:()=>ME,audioEl:()=>audioEl(),playEl:(a,m)=>playEl(a,m),regCtx:c=>regCtx(c),unlock:()=>unlockAudio()},
   state:()=>({share:!!share,call:!!call,voz:call?Object.keys(call.peers).map(id=>call.peers[id].pc&&call.peers[id].pc.connectionState):[],unread,people:people.length,threads:threads.length})};
 })();
