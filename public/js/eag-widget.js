@@ -405,7 +405,7 @@ function registerAll(){
     const lab=(y,v,c)=>({type:"text",ignoreEvent:true,attrs:{x:0,y,text:f(v),align:"left",baseline:"middle"},styles:axSt(c)});
     return kind==="buy"?[lab(ty,tv,up),lab(by,bv,dn)]:[lab(ty,tv,dn),lab(by,bv,up)]};
   /* zona y rectángulo: precio de arriba y de abajo siempre marcados en la regla */
-  const zoneAxis=({overlay,coordinates,precision})=>{if(coordinates.length<4||!overlay.points||overlay.points.length<4)return[];const c=(overlay.extendData||{}).color||GOLD;
+  const zoneAxis=({overlay,coordinates,precision})=>{if((overlay.extendData||{}).noAxis)return[];if(coordinates.length<4||!overlay.points||overlay.points.length<4)return[];const c=(overlay.extendData||{}).color||GOLD;
     return[axY(coordinates[0].y,overlay.points[0].value,c,precision),axY(coordinates[3].y,overlay.points[3].value,c,precision)]};
   [["eagZone","zoneR"],["eagRect","rect"],["eagBuyZone","buy"],["eagSellZone","sell"]].forEach(([n,k])=>KC.registerOverlay(Object.assign({name:n,totalStep:3,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
     createPointFigures:boxFig(k),performEventPressedMove:boxMove},(k==="buy"||k==="sell")?{createYAxisFigures:boxAxis(k)}:{createYAxisFigures:zoneAxis})));
@@ -1540,8 +1540,8 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
       const all2=loadD();delete all2[t];saveD(all2);o.onDrawingsChange&&o.onDrawingsChange(t);o.onToast&&o.onToast("Dibujos de "+t+" borrados");re()})}
   o.openObjList=()=>openObjList();
   /* ---------- lupa: arrastras un recuadro y el gráfico se acerca a esa parte ---------- */
-  let pickCb=null;
-  function zoomTool(on,cb){if(on===zoomOn)return;zoomOn=on;pickCb=on?cb||null:null;let ly=chartEl.querySelector(".wzsel");
+  let pickCb=null,pickNoZoom=false;
+  function zoomTool(on,cb,noZoom){if(on===zoomOn)return;zoomOn=on;pickCb=on?cb||null:null;pickNoZoom=!!(on&&noZoom);let ly=chartEl.querySelector(".wzsel");
     try{syncPan()}catch(e){}
     if(!on){ly&&ly.remove();paintDbar();return}
     cancelDraw();stopBrush();closeMenu&&closeMenu();
@@ -1552,10 +1552,10 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     ly.onpointermove=e=>{if(!st)return;const q=xy(e);box.style.left=Math.min(st.x,q.x)+"px";box.style.top=Math.min(st.y,q.y)+"px";box.style.width=Math.abs(q.x-st.x)+"px";box.style.height=Math.abs(q.y-st.y)+"px"};
     ly.onpointerup=e=>{if(!st)return;const a=st,q=xy(e);st=null;box.style.display="none";ly.classList.remove("drag");
       if(Math.abs(q.x-a.x)<10){o.onToast&&o.onToast("Arrastra un poco más ancho para acercar");return}
-      const cb=pickCb;
+      const cb=pickCb,nz=pickNoZoom;
       if(cb){try{const P=chart.convertFromPixel([{x:Math.min(a.x,q.x),y:Math.min(a.y,q.y)},{x:Math.max(a.x,q.x),y:Math.max(a.y,q.y)}],{paneId:"candle_pane"});const L=chart.getDataList();
           const i0=Math.max(0,P[0].dataIndex),i1=Math.min(L.length-1,P[1].dataIndex);if(L[i0]&&L[i1])setTimeout(()=>cb({t0:L[i0].timestamp,t1:L[i1].timestamp,i0,i1,hi:Math.max(P[0].value,P[1].value),lo:Math.min(P[0].value,P[1].value)}),0)}catch(x){}}
-      zoomTool(false);zoomArea(Math.min(a.x,q.x),Math.max(a.x,q.x))};
+      zoomTool(false);if(!(cb&&nz))zoomArea(Math.min(a.x,q.x),Math.max(a.x,q.x))};
     ly.oncontextmenu=e=>{e.preventDefault();zoomTool(false)};ly.addEventListener("wheel",e=>{e.preventDefault();e.stopPropagation()},{passive:false});paintDbar()}
   function zoomArea(x0,x1){try{const c0=chart.convertFromPixel([{x:x0,y:10}],{paneId:"candle_pane"})[0],c1=chart.convertFromPixel([{x:x1,y:10}],{paneId:"candle_pane"})[0];if(!c0||!c1)return;
       const L=chart.getDataList();if(!L.length)return;let i0=Math.max(0,c0.dataIndex),i1=Math.min(L.length-1+20,c1.dataIndex);if(i1-i0<3){i1=i0+3}
@@ -1780,6 +1780,8 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     /* gráfico de ticks: línea (cada punto es un tick) */
     if(isTk()){const lc="#2962ff";chart.setStyles({candle:{type:"area",area:{lineSize:1.6,lineColor:lc,smooth:false,value:"close",backgroundColor:[{offset:0,color:"rgba(41,98,255,0.16)"},{offset:1,color:"rgba(41,98,255,0.01)"}]},
       priceMark:{high:{show:false},low:{show:false}},tooltip:{showRule:"none"}}})}
+    /* modo limpio (espejo): sin precio, sin hora, sin cuadrícula ni leyenda */
+    if(o.getClean&&o.getClean()){const off={show:false};chart.setStyles({xAxis:{show:false},yAxis:{show:false},grid:{show:false},candle:{tooltip:{showRule:"none"},priceMark:{show:false}},indicator:{tooltip:{showRule:"none"}},crosshair:{horizontal:{text:off},vertical:{text:off}}})}
     if(hideC){const z="rgba(0,0,0,0)";chart.setStyles({candle:{bar:{upColor:z,downColor:z,noChangeColor:z,upBorderColor:z,downBorderColor:z,noChangeBorderColor:z,upWickColor:z,downWickColor:z,noChangeWickColor:z},
       area:{lineColor:z,backgroundColor:[{offset:0,color:z},{offset:1,color:z}]},priceMark:{show:false},tooltip:{showRule:"none"}}})}
     cdl.style.fontSize=(f-0.5)+"px";cdc.style.fontSize=Math.min(f,13)+"px";AXF=f;ensureLp();if(ready&&offR!=null&&offF!==f){offF=f;fixOffR()}offF=f;placeCdl()}
@@ -1793,7 +1795,11 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   ind.main.forEach(n=>addInd(n,"main",true));const subs=Object.keys(ind.sub);ind.sub={};subs.forEach(n=>addInd(n,"sub",true));
   loadData();
 
-  return{pickArea:cb=>zoomTool(true,cb),
+  return{pickArea:(cb,noZoom)=>zoomTool(true,cb,noZoom),picking:()=>!!(zoomOn&&pickCb),cancelPick:()=>zoomTool(false),
+    /* muestra exactamente ese tramo de tiempo (si es más viejo que lo cargado, trae el historial) */
+    fitRange:async(t0,t1)=>{try{let L=chart.getDataList();if(!L.length||t0<L[0].timestamp)await loadData(t0);await new Promise(r=>setTimeout(r,90));L=chart.getDataList();
+      let i0=L.findIndex(k=>k.timestamp>=t0),i1=L.findIndex(k=>k.timestamp>=t1);if(i0<0)return false;if(i1<0)i1=L.length-1;const n=Math.max(6,i1-i0+1),W=chartEl.clientWidth-(typeof axW==="number"?axW:60);
+      chart.setBarSpace(Math.max(1.5,Math.min(40,W/(n*1.3))));await new Promise(r=>setTimeout(r,20));centerOn(L[Math.round((i0+i1)/2)].timestamp);return true}catch(e){return false}},
     /* el dibujo que estás haciendo ahora (para reflejarlo en el Modo espejo antes de soltarlo) */
     liveDraw:()=>{if(!drawingId)return null;try{const ov=chart.getOverlayById(drawingId);if(!ov||!ov.points||!ov.points.length)return null;const L=chart.getDataList();
       return{name:ov.name,points:ov.points.map(p=>({timestamp:p.timestamp||(L[Math.max(0,Math.min(L.length-1,p.dataIndex))]||{}).timestamp,value:p.value}))}}catch(e){return null}},
@@ -1802,7 +1808,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     getPeriod:()=>per,getData:()=>chart.getDataList(),getRaw:()=>RAW,
     refreshXform(){if(xfNow()!==XF||XF==="renko")loadData()},setPeriod(p){if(!p||p.text===per.text)return;const a=anchorTs();per=p;loadData(a)},
     getTheme:()=>theme,setTheme(t){theme=t;applyStyles()},
-    setStyles(s){extra=s||{};applyStyles()},hideCandles:on=>on===undefined?hideC:setHideCandles(on),setDecimals(){applyDec();applyStyles()},
+    setStyles(s){extra=s||{};applyStyles()},hideCandles:on=>on===undefined?hideC:setHideCandles(on),restyle:()=>{try{applyStyles()}catch(e){}},setDecimals(){applyDec();applyStyles()},
     refreshBar:paintBar,
     setMtfButton(show,on){const b=root.querySelector('[data-a="mtf"]');b.hidden=!show;b.classList.toggle("on",!!on)},
     setDrawingBar(v){dbar.style.display=v?"":"none"},
