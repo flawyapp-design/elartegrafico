@@ -147,11 +147,17 @@ function onPoc(p){const id=String(p.contract_id);const old=contracts[id]||{};con
 /* ---------- líneas en el gráfico: entrada, TP y SL (se arrastran como en MT5) ---------- */
 let lineMap={},lineT=null,drag=null;
 const GREEN="#089981",RED="#f23645",BLUE="#2962ff";
+/* posición de la etiqueta y de su ✕ (la misma cuenta para dibujarla y para detectar el clic) */
+const MCTX=(()=>{try{return document.createElement("canvas").getContext("2d")}catch(e){return null}})();
+function labBox(e,W,y){let tw=80;try{MCTX.font="700 12px 'Helvetica Neue', Arial, sans-serif";tw=MCTX.measureText(e.txt||"").width}catch(x){}const w=tw+14,h=20;
+  const left=e.right?Math.round(W*.56-w/2):8,top=y-3-h;return{left,top,w,h,xb:{x:left+w+4,y:top,w:22,h}}}
 function regLine(){const KC=window.klinecharts;if(!KC||regLine.done)return;regLine.done=true;
   KC.registerOverlay({name:"eagTradeLine",totalStep:2,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
     createPointFigures:({overlay,coordinates,bounding})=>{const c=coordinates[0];if(!c)return[];const e=overlay.extendData||{};
       return[{type:"line",ignoreEvent:true,attrs:{coordinates:[{x:0,y:c.y},{x:bounding.width,y:c.y}]},styles:{style:e.solid?"solid":"dashed",dashedValue:[6,4],color:e.col,size:e.solid?1.6:1.2}},
-        {type:"text",ignoreEvent:true,attrs:{x:e.right?Math.round(bounding.width*.56):8,y:c.y-3,text:e.txt||"",align:e.right?"center":"left",baseline:"bottom"},styles:{color:"#fff",size:12,weight:"700",backgroundColor:e.col,borderColor:e.col,paddingLeft:7,paddingRight:7,paddingTop:4,paddingBottom:4,borderRadius:4}}]},
+        {type:"text",ignoreEvent:true,attrs:{x:e.right?Math.round(bounding.width*.56):8,y:c.y-3,text:e.txt||"",align:e.right?"center":"left",baseline:"bottom"},styles:{color:"#fff",size:12,weight:"700",backgroundColor:e.col,borderColor:e.col,paddingLeft:7,paddingRight:7,paddingTop:4,paddingBottom:4,borderRadius:4}}]
+        .concat(e.x?(()=>{const B=labBox(e,bounding.width,c.y).xb,ask=e.ask;return[{type:"text",ignoreEvent:true,attrs:{x:ask?B.x:B.x+B.w/2,y:c.y-3,text:ask?"✕ ¿Cerrar?":"✕",align:ask?"left":"center",baseline:"bottom"},
+          styles:{color:ask?"#fff":e.col,size:12,weight:"700",backgroundColor:ask?"#f23645":"#0b1220",borderColor:e.col,borderSize:1,paddingLeft:6,paddingRight:6,paddingTop:4,paddingBottom:4,borderRadius:4}}]})():[])},
     createYAxisFigures:({overlay,coordinates,bounding,yAxis})=>{const c=coordinates[0];if(!c)return[];const e=overlay.extendData||{};const z=yAxis&&yAxis.isFromZero&&yAxis.isFromZero();
       return[{type:"text",ignoreEvent:true,attrs:{x:z?0:bounding.width,y:c.y,text:e.ax||"",align:z?"left":"right",baseline:"middle"},styles:{color:"#fff",size:11,backgroundColor:e.col,borderColor:e.col,paddingLeft:4,paddingRight:4,paddingTop:3,paddingBottom:3,borderRadius:2}}]}})}
 function chartNow(){try{return O.chart()}catch(e){return null}}
@@ -172,7 +178,7 @@ const BROKERS={};
 function derivPositions(){return Object.values(contracts).filter(c=>+c.is_sold!==1&&c.entry_spot!=null).map(c=>{const pr=+c.profit,lt=lotsOf(c),T=lvl(c,"tp"),S=lvl(c,"sl");
   return{key:"dv:"+c.contract_id,sym:c.underlying_symbol,up:isUp(c),entry:+c.entry_spot,tp:T?T.price:null,sl:S?S.price:null,tpTxt:T?`TP +${money(T.amt,cur)}`:"",slTxt:S?`SL -${money(S.amt,cur)}`:"",
     pnl:pr,label:`${isUp(c)?"▲ Compra":"▼ Venta"} ${lt?fmtLot(lt)+" lotes":"x"+(c.multiplier||"")} · ${pr>=0?"+":""}${money(pr,cur)}`,t:(c.entry_spot_time||c.date_start||0)*1000,dec:decs(c),c}})}
-BROKERS.dv={positions:()=>ws?derivPositions():[],
+BROKERS.dv={positions:()=>ws?derivPositions():[],close:p=>sell(p.c.contract_id),
   preview:(p,kind,P)=>`${kind==="tp"?"TP +":"SL -"}${money(Math.abs(pnlAt(p.c,P)),cur)}`,
   setLevel:(p,kind,P,from)=>{const c=p.c;
     if(P==null){setLimit(c,kind,null);return}
@@ -183,19 +189,20 @@ BROKERS.dv={positions:()=>ws?derivPositions():[],
 const allPositions=()=>{const out=[];Object.values(BROKERS).forEach(b=>{try{out.push(...b.positions())}catch(e){}});return out};
 const brokerOf=key=>BROKERS[String(key).split(":")[0]];
 function want(p){const out=[];const G=p.pnl>=0?GREEN:RED;
-  out.push({k:"e",price:p.entry,ex:{col:G,solid:true,txt:p.label,ax:p.entry.toFixed(p.dec)}});
+  const cl=!!(brokerOf(p.key)&&brokerOf(p.key).close);
+  out.push({k:"e",price:p.entry,ex:{col:G,solid:true,txt:p.label,ax:p.entry.toFixed(p.dec),x:cl,ask:askClose===p.key}});
   ["tp","sl"].forEach(k=>{if(drag&&drag.key===p.key&&drag.from===k)return;const v=p[k];if(v==null)return;
-    out.push({k,price:v,ex:{col:k==="tp"?GREEN:RED,right:true,txt:p[k+"Txt"]||k.toUpperCase(),ax:(+v).toFixed(p.dec)}})});
+    out.push({k,price:v,ex:{col:k==="tp"?GREEN:RED,right:true,txt:p[k+"Txt"]||k.toUpperCase(),ax:(+v).toFixed(p.dec),x:true}})});
   if(drag&&drag.key===p.key&&drag.price!=null){const k=kindOf(p,drag.price);const b=brokerOf(p.key);
     out.push({k:"drag",price:drag.price,ex:{col:k==="tp"?GREEN:RED,right:true,txt:`${b.preview(p,k,drag.price)}  · suelta para fijar`,ax:drag.price.toFixed(p.dec)}})}
   return out}
 const kindOf=(p,P)=>(P>p.entry)===p.up?"tp":"sl";
-function syncLines(){regLine();const ch=chartNow(),sym=symNow();const keep={};
-  if(ch)allPositions().forEach(p=>{if(p.sym!==sym)return;
+function syncLines(){regLine();const ch=chartNow(),sym=symNow();const keep={};paintHidden();
+  if(ch&&!cfg.linesOff)allPositions().forEach(p=>{if(p.sym!==sym)return;
     want(p).forEach(w=>{const key=p.key+"|"+w.k;keep[key]=1;let l=lineMap[key];if(l&&(l.chart!==ch||!ch.getOverlayById(l.id))){try{l.chart.removeOverlay(l.id)}catch(e){}l=null}
       const pt={timestamp:p.t||Date.now(),value:w.price};
-      if(!l){try{const oid=ch.createOverlay({name:"eagTradeLine",lock:true,zLevel:w.k==="drag"?7:w.k==="e"?6:5,points:[pt],extendData:w.ex});if(oid)lineMap[key]={chart:ch,id:oid,price:w.price,pk:p.key,k:w.k}}catch(e){}}
-      else{try{ch.overrideOverlay({id:l.id,points:[pt],extendData:w.ex});l.price=w.price}catch(e){}}})});
+      if(!l){try{const oid=ch.createOverlay({name:"eagTradeLine",lock:true,zLevel:w.k==="drag"?7:w.k==="e"?6:5,points:[pt],extendData:w.ex});if(oid)lineMap[key]={chart:ch,id:oid,price:w.price,pk:p.key,k:w.k,ex:w.ex}}catch(e){}}
+      else{try{ch.overrideOverlay({id:l.id,points:[pt],extendData:w.ex});l.price=w.price;l.ex=w.ex}catch(e){}}})});
   Object.keys(lineMap).forEach(key=>{if(!keep[key]){const l=lineMap[key];try{l.chart.removeOverlay(l.id)}catch(e){}delete lineMap[key]}})}
 
 /* arrastrar: desde la entrada crea TP o SL (según el lado); desde TP/SL lo mueve; soltar sobre la entrada o doble clic lo quita */
@@ -209,8 +216,25 @@ let lastHit={key:"",t:0};
 function setLimit(c,kind,amt){const id=+c.contract_id;const lo={};lo[kind==="tp"?"take_profit":"stop_loss"]=amt==null?null:Math.round(amt*100)/100;
   return send({contract_update:1,contract_id:id,limit_order:lo}).then(()=>toast(amt==null?`${kind==="tp"?"Take profit":"Stop loss"} quitado`:`${kind==="tp"?"Take profit":"Stop loss"}: ${money(amt,cur)}`)).catch(e=>toast(e.message))}
 const posByKey=k=>allPositions().find(p=>p.key===k);
+/* ✕ al lado de la etiqueta: en TP/SL lo quita; en la entrada cierra la operación (pide un segundo toque) */
+let askClose=null,askT=0;
+function hitX(cx,cy,touch){const dom=paneDom();if(!dom||cx==null)return null;const r=dom.getBoundingClientRect(),x=cx-r.left,y=cy-r.top,pad=touch?6:2;let hit=null;
+  Object.values(lineMap).forEach(l=>{if(!l.ex||!l.ex.x)return;const ly=priceToY(l.price);if(ly==null)return;const B=labBox(l.ex,r.width,ly).xb,w=l.ex.ask?78:B.w;
+    if(x>=B.x-pad&&x<=B.x+w+pad&&y>=B.y-pad&&y<=B.y+B.h+pad)hit=l});return hit}
+function xClick(l){const p=posByKey(l.pk);if(!p)return;const b=brokerOf(p.key);
+  if(l.k==="tp"||l.k==="sl"){b.setLevel(p,l.k,null);return}
+  if(l.k==="e"&&b.close){if(askClose!==p.key){askClose=p.key;clearTimeout(askT);askT=setTimeout(()=>{askClose=null;syncLines()},3500);syncLines();return}
+    askClose=null;clearTimeout(askT);try{b.close(p)}catch(e){toast(e.message||"No se pudo cerrar")}syncLines()}}
+/* ocultar / mostrar las operaciones del gráfico */
+function setLinesOff(v){cfg.linesOff=!!v;saveCfg();syncLines();toast(cfg.linesOff?"Operaciones ocultas en el gráfico. Toca el aviso de arriba para mostrarlas.":"Operaciones visibles en el gráfico")}
+let hidChip=null;
+function paintHidden(){const n=cfg.linesOff?allPositions().filter(p=>p.sym===symNow()).length:0;
+  if(!n){if(hidChip){hidChip.remove();hidChip=null}return}
+  if(!hidChip){hidChip=document.createElement("button");hidChip.type="button";hidChip.className="trd-hidchip";hidChip.onclick=()=>setLinesOff(false);document.body.appendChild(hidChip)}
+  hidChip.innerHTML=`👁 ${n} ${n===1?"operación oculta":"operaciones ocultas"} · <b>Mostrar</b>`}
 function startDrag(e,cy,touch){if(!Object.keys(lineMap).length)return;const dom=paneDom();if(!dom)return;const t=e.target;if(!dom.contains(t)&&!(t&&t.tagName==="CANVAS"&&dom.parentNode&&dom.parentNode.contains(t)))return;
   const r=dom.getBoundingClientRect();if(e.clientX!=null&&(e.clientX<r.left||e.clientX>r.right))return;
+  {const hx=hitX(e.clientX,cy,touch);if(hx){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation&&e.stopImmediatePropagation();xClick(hx);return}}
   const l=hitLine(cy,touch?14:7);if(!l)return;const p=posByKey(l.pk);if(!p)return;
   e.preventDefault();e.stopPropagation();e.stopImmediatePropagation&&e.stopImmediatePropagation();
   const key=l.pk+"|"+l.k,now=Date.now();
@@ -266,7 +290,7 @@ function render(){if(!panel||panel.hidden)return;const keep=[panel,...panel.quer
 function render0(){if(!panel||panel.hidden)return;const t=tok(),sym=symNow(),ci=cfInfo[sym]||{};
   const CT=window.EAGCT,isCT=CT&&cfg.broker==="ct",MT=window.EAGMT5B,isMT=MT&&cfg.broker==="mt5";
   const head=`<div class="trd-h"><b>Operar</b><span class="trd-tag">${O&&O.admin?"admin":"Deriv · Multiplicadores"}</span><span class="sp"></span>
-    <button class="trd-ic${(()=>{try{return localStorage.getItem("eag_thist")==="1"}catch(e){return false}})()?" on":""}" data-thist title="Historial en el gráfico: flechas donde abriste y cerraste (como MT5)">🕘</button><button class="trd-ic" data-hide title="${cfg.hide?"Mostrar saldo":"Ocultar saldo (para lives)"}">${cfg.hide?"🙈":"👁"}</button><button class="trd-ic" data-close title="Cerrar panel">×</button></div>
+    <button class="trd-ic${(()=>{try{return localStorage.getItem("eag_thist")==="1"}catch(e){return false}})()?" on":""}" data-thist title="Historial en el gráfico: flechas donde abriste y cerraste (como MT5)">🕘</button><button class="trd-ic${cfg.linesOff?" on":""}" data-tlines title="${cfg.linesOff?"Mostrar mis operaciones en el gráfico":"Ocultar mis operaciones del gráfico (entrada, TP y SL)"}">📉</button><button class="trd-ic" data-hide title="${cfg.hide?"Mostrar saldo":"Ocultar saldo (para lives)"}">${cfg.hide?"🙈":"👁"}</button><button class="trd-ic" data-close title="Cerrar panel">×</button></div>
     ${CT||MT?`<div class="trd-brk">${[CT&&["ct","cTrader · Lotes"],MT&&["mt5","MT5"],["dv","Deriv · Opciones"]].filter(Boolean).map(([k,t])=>`<button data-brk="${k}" class="${(cfg.broker===k||(k==="dv"&&!isCT&&!isMT))?"on":""}">${t}</button>`).join("")}</div>`:""}`;
   if(isCT){panel.innerHTML=head+`<div class="trd-b" data-ctb></div>`;bindHead();CT.render(panel.querySelector("[data-ctb]"));return}
   if(isMT){panel.innerHTML=head+`<div class="trd-b" data-mtb></div>`;bindHead();MT.render(panel.querySelector("[data-mtb]"));return}
@@ -324,6 +348,7 @@ addEventListener("keydown",e=>{if(!panel||panel.hidden||cfg.broker!=="dv"||!cfg.
   const k=e.key.toLowerCase();if(k==="b"){e.preventDefault();buy("up",true)}else if(k==="s"){e.preventDefault();buy("dn",true)}});
 function bindHead(){const q=s=>panel.querySelector(s);{const th=q("[data-thist]");if(th)th.onclick=()=>{let on=false;try{on=localStorage.getItem("eag_thist")!=="1";localStorage.setItem("eag_thist",on?"1":"0")}catch(e){}th.classList.toggle("on",on);
     toast(on?"Historial en el gráfico: se ve en unos segundos (flechas donde abriste y cerraste).":"Historial del gráfico oculto.");window.dispatchEvent(new Event("eag-thist"))}}
+  {const tl=q("[data-tlines]");tl&&(tl.onclick=()=>{setLinesOff(!cfg.linesOff);render()})}
   q("[data-close]").onclick=close;const h=q("[data-hide]");h&&(h.onclick=()=>{cfg.hide=!cfg.hide;saveCfg();render()});
   panel.querySelectorAll("[data-brk]").forEach(b=>b.onclick=()=>{cfg.broker=b.dataset.brk;saveCfg();confirmAsk=null;render();if(cfg.broker==="dv"&&tok()&&!ws&&!accounts.length)loadAccounts();if(cfg.broker==="mt5"&&window.EAGMT5B)window.EAGMT5B.onOpen()})}
 function bind(){const q=s=>panel.querySelector(s),qa=s=>panel.querySelectorAll(s);bindHead();
@@ -376,7 +401,8 @@ window.EAGTrade={
     return out.sort((a,b)=>a.openT-b.openT)},
   open,close,isOpen:()=>!!panel&&!panel.hidden,
   /* clic derecho en el gráfico: operar ahí mismo */
-  ctxItems(price){const L=[];try{if(window.EAGMT5B&&window.EAGMT5B.ctxItems)L.push(...window.EAGMT5B.ctxItems(price))}catch(e){}L.push({k:"trd",t:panel&&!panel.hidden?"Cerrar panel Operar":"💹 Abrir panel Operar"});return L},
-  ctxDo(k,price){if(k==="trd"){panel&&!panel.hidden?close():open();return}if(/^mt5/.test(k)&&window.EAGMT5B)window.EAGMT5B.ctxDo(k,price)},onChange:()=>{onChange();window.EAGCT&&window.EAGCT.onChange();window.EAGMT5B&&window.EAGMT5B.onChange()},
+  linesOff:()=>!!cfg.linesOff,setLinesOff,_t:{all:()=>allPositions(),brokerOf,lines:()=>Object.values(lineMap).map(l=>l.k)},
+  ctxItems(price){const L=[];if(allPositions().length)L.push({k:"tlines",t:cfg.linesOff?"👁 Mostrar mis operaciones en el gráfico":"🙈 Ocultar mis operaciones del gráfico"});try{if(window.EAGMT5B&&window.EAGMT5B.ctxItems)L.push(...window.EAGMT5B.ctxItems(price))}catch(e){}L.push({k:"trd",t:panel&&!panel.hidden?"Cerrar panel Operar":"💹 Abrir panel Operar"});return L},
+  ctxDo(k,price){if(k==="tlines"){setLinesOff(!cfg.linesOff);return}if(k==="trd"){panel&&!panel.hidden?close():open();return}if(/^mt5/.test(k)&&window.EAGMT5B)window.EAGMT5B.ctxDo(k,price)},onChange:()=>{onChange();window.EAGCT&&window.EAGCT.onChange();window.EAGMT5B&&window.EAGMT5B.onChange()},
   _test:{parseAccounts,onPoc,contracts:()=>contracts,lines:()=>lineMap,dragS:()=>drag}};
 })();

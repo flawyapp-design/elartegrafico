@@ -108,6 +108,7 @@ const BROKER={positions(){if(!st)return[];const out=[];
       out.push({key:"mt5:o"+o.ticket,sym:tickerOf(o.symbol),up,entry:+o.price,tp:+o.tp>0?+o.tp:null,sl:+o.sl>0?+o.sl:null,tpTxt:+o.tp>0?"TP":"",slTxt:+o.sl>0?"SL":"",
         pnl:0,dec:+o.digits||decOf(o.symbol),t:(+o.time||0)*1000,label:`MT5 ${ORDN[o.type]||o.type} ${S.fmtLot(o.volume)}`,mt:o,kind:"o"})});
     return out},
+  close:p=>p.kind==="p"?closePos(p.mt.ticket):send("cancel_order",{ticket:String(p.mt.ticket)}),
   preview:(p,kind,P)=>`${kind.toUpperCase()} ${p.kind==="p"?moneyAt(p.mt,P):(+P).toFixed(p.dec)}`,
   setLevel:(p,kind,P,from)=>{const v=P==null?0:+(+P).toFixed(p.dec);const o={ticket:String(p.mt.ticket)};o[kind]=v;
     if(from&&from!=="e"&&from!==kind)o[from]=0;

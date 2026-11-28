@@ -126,7 +126,7 @@ function amend(p,sl,tp){const pl={ctidTraderAccountId:acc.id,positionId:+p.id};i
   const P=positions[p.id];if(P){P.stopLoss=sl;P.takeProfit=tp}S.syncLinesSoon();paintPos();
   return req(PT.AMEND_SLTP,pl).then(()=>toast(`SL ${sl!=null?(+sl).toFixed(p.dec):"—"} · TP ${tp!=null?(+tp).toFixed(p.dec):"—"}`)).catch(e=>{toast(e.message);reconcile()})}
 async function reconcile(){try{const rc=await req(PT.RECONCILE,{ctidTraderAccountId:acc.id});positions={};(rc.position||[]).forEach(setPos);paintPos();S.syncLinesSoon()}catch(e){}}
-const BROKER={positions:()=>authed?norPos():[],
+const BROKER={positions:()=>authed?norPos():[],close:p=>closePos(p.id),
   preview:(p,kind,P)=>{const units=+p.raw.tradeData.volume/100;const g=(p.up?1:-1)*(P-p.entry)*units;return`${kind.toUpperCase()} ${P.toFixed(p.dec)} · ≈${g>=0?"+":"-"}${money(Math.abs(g))}`},
   setLevel:(p,kind,P,from)=>{let sl=p.sl,tp=p.tp;if(kind==="tp")tp=P;else sl=P;if(from&&from!=="e"&&from!==kind){if(from==="tp")tp=null;else sl=null}amend(p,sl,tp)}};
 
