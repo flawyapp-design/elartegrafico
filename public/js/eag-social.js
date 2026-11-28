@@ -28,7 +28,7 @@ let share=null;   /* {room,with,peers:{id:{name,color,sym,tf,boards,laser,at}},l
 let call=null;    /* {room,kind:'dm'|'group',with,peers:{id:{pc,name,audio,an}},stream,muted,t0} */
 let ringing=null; /* llamada entrante */
 
-const cfg=()=>{X.SAVE.soc=Object.assign({snd:true,psnd:true,grpRing:true,vol:60,hidden:false,bub:true,head:true,hp:null,hs:56},X.SAVE.soc||{});return X.SAVE.soc};
+const cfg=()=>{X.SAVE.soc=Object.assign({gAll:true,snd:true,psnd:true,grpRing:true,vol:60,hidden:false,bub:true,head:true,hp:null,hs:56},X.SAVE.soc||{});return X.SAVE.soc};
 const RX=["👍","🔥","😂","😮","🙏","💰","📈","📉","❤️"];
 const dmRoom=id=>{const a=[ME.id,id].sort();return"dm:"+a[0]+":"+a[1]};
 const otherOf=room=>room&&room.startsWith("dm:")?room.split(":").slice(1).find(x=>x!==ME.id):null;
@@ -101,7 +101,7 @@ function localBus(){if(X.API.rt||!window.BroadcastChannel)return;bc=new Broadcas
 
 /* ===================== datos ===================== */
 async function loadThreads(){try{threads=(await X.API.chatThreads())||[]}catch(e){threads=threads||[]}
-  unread=threads.reduce((a,t)=>a+(isGrp(t.room)?0:(+t.unread||0)),0);paintBtn();if(panel&&!view.room)paintPanel()}
+  unread=threads.reduce((a,t)=>a+(isGrp(t.room)?0:(+t.unread||0)),0);grpUnread=threads.reduce((a,t)=>a+(isGrp(t.room)?(+t.unread||0):0),0);paintBtn();if(panel&&!view.room)paintPanel()}
 /* menciones que te hicieron mientras no estabas: se avisan al entrar */
 async function missedMentions(){if(!X.API.chatMyMentions)return;let L=[];try{L=await X.API.chatMyMentions()||[]}catch(e){return}
   L=L.filter(x=>x.sender!==ME.id);if(!L.length)return;const N=window.EAGN;
@@ -134,7 +134,7 @@ async function loadRoom(room,more){const L=msgs[room]||(msgs[room]=[]);const bef
 function mergeMsgs(a,b){const m=new Map();a.concat(b).forEach(x=>m.set(x.id,Object.assign({},m.get(x.id)||{},x)));return[...m.values()].sort((x,y)=>x.id-y.id)}
 const readAt={};
 function markRead(room){const L=msgs[room];if(!L||!L.length)return;const last=L[L.length-1].id;const t=threads.find(x=>x.room===room);if(t){t.unread=0}
-  unread=threads.reduce((a,t)=>a+(isGrp(t.room)?0:(+t.unread||0)),0);paintBtn();if(readAt[room]===last)return;readAt[room]=last;X.API.chatRead(room,last).catch(()=>{});if(isGrp(room)&&X.API.chatMentionsSeen)X.API.chatMentionsSeen().catch(()=>{});if(bc)bc.postMessage({k:"read",r:{user_id:ME.id,room,last_id:last}})}
+  unread=threads.reduce((a,t)=>a+(isGrp(t.room)?0:(+t.unread||0)),0);grpUnread=threads.reduce((a,t)=>a+(isGrp(t.room)?(+t.unread||0):0),0);paintBtn();if(readAt[room]===last)return;readAt[room]=last;X.API.chatRead(room,last).catch(()=>{});if(isGrp(room)&&X.API.chatMentionsSeen)X.API.chatMentionsSeen().catch(()=>{});if(bc)bc.postMessage({k:"read",r:{user_id:ME.id,room,last_id:last}})}
 /* Grupo: quién leyó cada mensaje (se pregunta cada ~15 s mientras el grupo está abierto) */
 let grpR=[],grpRT=0,grpRBusy=false;
 let grpRRoom=null;
@@ -167,7 +167,7 @@ function onMsg(m){if(!m||!m.room)return;if(isGrp(m.room)&&!myGrp(m.room)){if(!on
   const inOther=panel&&view.room&&view.room!==m.room&&!document.hidden;
   if(!mine&&!open&&isGrp(m.room)&&mentioned(m)&&!isAll(m))mentionCard(m);
   if(!mine&&isAll(m)){loudAll(m);if(window.EAGN&&X.API.chatMentionsSeen&&open)X.API.chatMentionsSeen().catch(()=>{})}
-  if(!mine&&!open){t.unread=(+t.unread||0)+1;if(!isGrp(m.room)||mentioned(m)||m.is_admin){if(inOther)peek(m);else headNotify(m);if(!isAll(m))SND.play(!isGrp(m.room)?"in":mentioned(m)?"mention":"in");
+  if(!mine&&!open){t.unread=(+t.unread||0)+1;if(isGrp(m.room))grpUnread++;paintBtn();if(!isGrp(m.room)||mentioned(m)||m.is_admin||cfg().gAll!==false){if(inOther)peek(m);else headNotify(m);if(!isAll(m))SND.play(!isGrp(m.room)?"in":mentioned(m)?"mention":"in");
     /* queda en el centro de avisos y, con la pestaña de fondo, llega como notificación del sistema (sin repetir sonido ni tarjeta) */
     try{if(window.EAGN&&m.kind!=="call"){const who=m.username||nameOf(m.sender),txt=m.kind==="img"?"📷 Imagen":m.kind==="audio"?"🎤 Nota de voz":m.kind==="share"?"📡 Compartió su gráfico":String(m.body||"").slice(0,120);
       if(!isAll(m))window.EAGN.notify({cat:"msg",icon:isGrp(m.room)?(mentioned(m)?"@":gInfo(m.room).emoji):"💬",title:isGrp(m.room)?(mentioned(m)?`${who} te mencionó${m.room===GEN?"":" en "+gInfo(m.room).name}`:`${who} en ${m.room===GEN?"el grupo":gInfo(m.room).name}`):`Mensaje de ${who}`,body:txt,card:false,sound:false,tag:"msg-"+m.room,key:"msg-"+m.id})}}catch(e){}}}
@@ -198,7 +198,10 @@ async function send(room,body,kind,payload){try{const m=await X.API.chatSend(roo
   catch(e){X.toast(esc((e&&e.message)||"No se pudo enviar."));return null}}
 
 /* ===================== botón y panel ===================== */
-function paintBtn(){const b=X.btn;if(!b)return;const n=unread;const e=b.querySelector(".badge");if(e){e.hidden=!n;e.textContent=n>9?"9+":String(n)}
+let grpUnread=0,titleBase=null;
+/* el número del botón del chat suma los privados y los grupos (azul si solo hay mensajes de grupos); también en el título de la pestaña */
+function paintBtn(){const b=X.btn;if(!b)return;const g=cfg().gAll!==false?grpUnread:0,n=unread+g;const e=b.querySelector(".badge");if(e){e.hidden=!n;e.textContent=n>9?"9+":String(n);e.classList.toggle("grp",!unread&&!!g)}
+  try{if(titleBase==null)titleBase=document.title.replace(/^\(\d+\+?\)\s*/,"");if(!/^(📞|📣|🎙|@|✏️|🔴|⏪|📡|🎤)/.test(document.title))document.title=(n?`(${n>9?"9+":n}) `:"")+titleBase}catch(x){}
   const on=b.querySelector(".scnt");if(on)on.textContent=people.length?String(people.length):"";b.classList.toggle("live",!!(share||call));headPaint()}
 let lastRoom=null;
 const mobile=()=>matchMedia("(max-width:640px)").matches;
@@ -243,6 +246,7 @@ function paintPanel(){if(!panel)return;{const of=panel.querySelector("[data-find
      <div class="sp-hsbox"><span class="shead sp-hsprev" style="--hs:${hsz()}px"><span class="sh-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span><em>2</em></span><small>Así se verá</small></div>
      <label class="sp-ck"><input type="checkbox" data-c="bub"${cfg().bub?" checked":""}><span><b>Avance del mensaje</b><small>Junto a la burbuja sale unos segundos quién te escribió y qué dijo.</small></span></label>
      <label class="sp-ck"><input type="checkbox" data-c="snd"${cfg().snd?" checked":""}><span><b>Sonidos del chat</b><small>Al recibir y enviar mensajes, menciones, reacciones y llamadas.</small></span></label>
+     <label class="sp-ck"><input type="checkbox" data-c="gAll"${cfg().gAll!==false?" checked":""}><span><b>Avisarme de cada mensaje de los grupos</b><small>Sonido suave, vista previa y número en el botón del chat. Apagado: solo cuando te mencionan o escribe un admin.</small></span></label>
      <label class="sp-ck"><input type="checkbox" data-c="grpRing"${cfg().grpRing?" checked":""}><span><b>Avisos de llamadas grupales</b><small>Timbre y aviso grande cuando alguien abre la llamada del grupo. Apagado: solo sale un aviso pequeño, sin sonido.</small></span></label>
      <label class="sp-ck"><input type="checkbox" data-c="psnd"${cfg().psnd?" checked":""}><span><b>Sonidos de la plataforma</b><small>Toquecitos suaves al terminar un dibujo y al entrar o salir de un gráfico compartido.</small></span></label>
      <div class="sp-vol">🎤 Micrófono <span class="sp-lvl"><i></i></span><button class="btn sm" data-mic>Probar micrófono</button></div>
