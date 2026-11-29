@@ -8,7 +8,7 @@
 let X=null,pan=null,T=0,busy=false,last={},seen=null,tkKey="";
 const TFS=[["1m",60],["5m",300],["15m",900],["1H",3600],["4H",14400]];
 const COL={"1m":"#a78bfa","5m":"#818cf8","15m":"#60a5fa","1H":"#38bdf8","4H":"#2dd4bf"};
-const DEF={on:false,tfs:["1m","5m","15m","1H"],sens:"media",max:12,notify:true,min:false,x:null,y:null};
+const DEF={on:false,tfs:["1m","5m","15m","1H"],showOn:["todas"],sens:"media",max:12,notify:true,min:false,x:null,y:null};
 function cfg(){const S=X.SAVE;if(!S.gaps||typeof S.gaps!=="object")S.gaps={};for(const k in DEF)if(S.gaps[k]===undefined)S.gaps[k]=Array.isArray(DEF[k])?DEF[k].slice():DEF[k];return S.gaps}
 const fx=(v,d)=>(+v).toLocaleString("en-US",{maximumFractionDigits:d==null?3:d});
 const hhmm=t=>{try{return new Intl.DateTimeFormat("es-CO",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date(t))}catch(e){return""}};
@@ -35,12 +35,15 @@ async function scan(force){if(!X||busy)return;const C=cfg();if(!C.on){paint({});
     last=res;paint(res);pan&&paintPan()}finally{busy=false}}
 function boxes(tk){const L=last[tk]||[];return L.map(g=>({name:"eagZone",points:[{timestamp:g.t,value:g.hi},{timestamp:g.t,value:g.lo}],
   extendData:{color:COL[g.tf]||"#a78bfa",fill:"rgba(167,139,250,.10)",text:`Gap ${g.tf}`,noAxis:true,noEv:true,size:1},lock:true}))}
-function paint(res){(X.panes()||[]).forEach(p=>{try{const tk=p.kc.getSymbol().ticker;p.kc.setGuest(cfg().on?{g:boxes(tk)}:{},"gap")}catch(e){}});
-  try{const m=window.__eagMirror&&window.__eagMirror.kc();if(m)m.setGuest(cfg().on?{g:boxes(m.getSymbol().ticker)}:{},"gap")}catch(e){}btn()}
+/* dónde se ven: puedes buscar en 1m y verlos solo en tu gráfico de 5m, por ejemplo */
+const showHere=k=>{const S=cfg().showOn||["todas"];if(S.includes("todas"))return true;try{return S.includes(k.getPeriod().text)}catch(e){return true}};
+function paint(res){(X.panes()||[]).forEach(p=>{try{const tk=p.kc.getSymbol().ticker;p.kc.setGuest(cfg().on&&showHere(p.kc)?{g:boxes(tk)}:{},"gap")}catch(e){}});
+  try{const m=window.__eagMirror&&window.__eagMirror.kc();if(m)m.setGuest(cfg().on&&showHere(m)?{g:boxes(m.getSymbol().ticker)}:{},"gap")}catch(e){}btn()}
 function btn(){const b=document.getElementById("gapb");if(b)b.classList.toggle("on",!!cfg().on)}
 /* re-escanea al cerrar cada minuto y cuando cambias de mercado */
-function loop(){clearInterval(T);T=setInterval(()=>{if(!cfg().on||document.hidden)return;let k="";try{k=(X.panes()||[]).map(p=>p.kc.getSymbol().ticker).join(",")}catch(e){}
-  const sec=new Date().getSeconds();if(k!==tkKey){tkKey=k;scan()}else if(sec>=3&&sec<8)scan()},5000)}
+function loop(){clearInterval(T);T=setInterval(()=>{if(!cfg().on||document.hidden)return;let k="",tfk="";try{k=(X.panes()||[]).map(p=>p.kc.getSymbol().ticker).join(",");tfk=(X.panes()||[]).map(p=>p.kc.getPeriod().text).join(",")}catch(e){}
+  if(tfk!==loop.tf){loop.tf=tfk;paint(last)}
+  const sec=new Date().getSeconds();if(k!==tkKey){tkKey=k;scan()}else if(sec>=3&&sec<8)scan()},3000)}
 
 /* ---------- panel ---------- */
 function seg(key,opts,multi){const C=cfg();return`<div class="ci-seg" data-k="${key}"${multi?' data-multi="1"':""}>${opts.map(([v,t])=>`<button data-v="${v}" class="${multi?(C[key].includes(v)?"on":""):(String(C[key])===String(v)?"on":"")}">${t}</button>`).join("")}</div>`}
@@ -51,6 +54,8 @@ function paintPan(){if(!pan)return;const C=cfg();pan.classList.toggle("min",!!C.
       <label class="ci-sw"><input type="checkbox" data-on ${C.on?"checked":""}><i></i><span>Marcar solos los gaps pendientes de rellenar</span></label>
       <p class="ci-p">Un gap es el espacio entre el cierre de una vela y la apertura de la siguiente. Se marca con un recuadro hasta que el precio vuelva a pasar por ahí; si lo rellena a medias, se achica.</p>
       <div class="ci-l">Buscar en</div>${seg("tfs",TFS.map(([t])=>[t,t]),true)}
+      <div class="ci-l">Mostrarlos en mis gráficos de</div>${seg("showOn",[["todas","Todas"]].concat(TFS.map(([t])=>[t,t])),true)}
+      <p class="ci-p">Ej.: buscas en 1m pero operas en 5m → busca en 1m y muéstralos solo en 5m.</p>
       <div class="ci-l">Sensibilidad</div>${seg("sens",[["alta","Alta (gaps pequeños)"],["media","Media"],["baja","Baja (solo grandes)"]])}
       <div class="ci-l">Máximo por mercado</div>${seg("max",[["6","6"],["12","12"],["25","25"]])}
       <label class="ci-sw"><input type="checkbox" data-notify ${C.notify?"checked":""}><i></i><span>Avisarme cuando aparezca un gap nuevo</span></label>
@@ -61,7 +66,8 @@ function paintPan(){if(!pan)return;const C=cfg();pan.classList.toggle("min",!!C.
   pan.querySelector("[data-on]").onchange=e=>{C.on=e.target.checked;X.save();seen=null;if(C.on){X.toast("📐 Buscando gaps pendientes…");scan(true)}else paint({});paintPan()};
   pan.querySelector("[data-notify]").onchange=e=>{C.notify=e.target.checked;X.save()};
   pan.querySelectorAll(".ci-seg").forEach(sg=>sg.querySelectorAll("button").forEach(b=>b.onclick=()=>{const k=sg.dataset.k;let v=b.dataset.v;
-    if(sg.dataset.multi){const a=C[k];const i=a.indexOf(v);if(i>=0){if(a.length>1)a.splice(i,1)}else a.push(v)}else C[k]=k==="max"?+v:v;X.save();paintPan();seen=null;scan(true)}));
+    if(sg.dataset.multi){let a=C[k];if(k==="showOn"){if(v==="todas")a=C[k]=["todas"];else{a=C[k]=a.filter(x=>x!=="todas");const i=a.indexOf(v);if(i>=0)a.splice(i,1);else a.push(v);if(!a.length)C[k]=["todas"]}X.save();paintPan();paint(last);return}
+      const i=a.indexOf(v);if(i>=0){if(a.length>1)a.splice(i,1)}else a.push(v)}else C[k]=k==="max"?+v:v;X.save();paintPan();seen=null;scan(true)}));
   pan.querySelectorAll(".gp-it").forEach(b=>b.onclick=()=>{try{X.active().kc.chart.scrollToTimestamp(+b.dataset.t,300)}catch(e){}});
   pan.querySelector('[data-a="scan"]').onclick=()=>{seen=null;scan(true)};
   pan.querySelector('[data-a="x"]').onclick=close;
