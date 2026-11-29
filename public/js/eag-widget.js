@@ -53,7 +53,7 @@ function boxPts(a,b){const both=a.dataIndex!=null&&b.dataIndex!=null;
   return[P(L,T),P(R,T),P(R,B),P(L,B),P(mid,T),P(R,(T+B)/2),P(mid,B),P(L,(T+B)/2)]}
 let registered=false;let EAG_TZ="America/Bogota";
 /* tamaño de letra de la regla (lo pone cada gráfico en applyStyles): las etiquetas de los dibujos crecen igual que los precios */
-let AXF=11;const axPad=()=>Math.round(AXF*.28);
+let AXF=11,BGC="#0b0c0e";const axPad=()=>Math.round(AXF*.28);
 /* eje del tiempo: siempre tamaño normal (el tamaño de letra del usuario solo agranda la regla de precios) */
 const axStX=bg=>({color:"#fff",size:AXF,backgroundColor:bg,paddingLeft:5,paddingRight:5,paddingTop:3,paddingBottom:3,borderRadius:2});
 const axSt=(bg,x)=>Object.assign({color:"#fff",size:AXF,backgroundColor:bg,paddingLeft:Math.round(AXF*.4),paddingRight:Math.round(AXF*.4),paddingTop:axPad(),paddingBottom:axPad(),borderRadius:2},x||{});
@@ -88,9 +88,11 @@ function registerAll(){
     const hhmm=ts=>{try{return new Intl.DateTimeFormat("es-CO",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:EAG_TZ||undefined}).format(new Date(ts))}catch(e){return""}};
     KC.registerOverlay(Object.assign({name:"eagClose",totalStep:2,needDefaultPointFigure:true,
       createPointFigures:({overlay,coordinates,bounding})=>{if(!coordinates.length)return[];const c=coordinates[0],col=lineCol(overlay,null),e=overlay.extendData||{};
-        return[{type:"line",attrs:{coordinates:[{x:0,y:c.y},c]},styles:{color:col,size:1.6}},
+        /* borrar el gráfico hacia atrás: por encima del cierre (Boom) o por debajo (Crash), para ver solo lo que queda habilitado */
+        const M=e.mask==="up"?[{type:"rect",ignoreEvent:true,attrs:{x:0,y:0,width:Math.max(0,c.x),height:Math.max(0,c.y)},styles:{style:"fill",color:BGC}}]:e.mask==="down"?[{type:"rect",ignoreEvent:true,attrs:{x:0,y:c.y,width:Math.max(0,c.x),height:Math.max(0,bounding.height-c.y)},styles:{style:"fill",color:BGC}}]:[];
+        return M.concat([{type:"line",attrs:{coordinates:[{x:0,y:c.y},c]},styles:{color:col,size:1.6}},
           {type:"circle",ignoreEvent:true,attrs:{x:c.x,y:c.y,r:3.5},styles:{style:"fill",color:col}},
-          {type:"text",ignoreEvent:true,attrs:{x:c.x-6,y:c.y-4,text:"Cierre "+(e.tc?hhmm(e.tc):""),align:"right",baseline:"bottom"},styles:{color:"#fff",size:Math.max(10,AXF-1),backgroundColor:col,paddingLeft:5,paddingRight:5,paddingTop:2,paddingBottom:2,borderRadius:3}}]},
+          {type:"text",ignoreEvent:true,attrs:{x:c.x-6,y:e.mask==="down"?c.y-4:e.mask==="up"?c.y+4:c.y-4,text:(e.auto?"⏱ ":"")+"Cierre "+(e.tc?hhmm(e.tc):""),align:"right",baseline:e.mask==="up"?"top":"bottom"},styles:{color:"#fff",size:Math.max(10,AXF-1),backgroundColor:col,paddingLeft:5,paddingRight:5,paddingTop:2,paddingBottom:2,borderRadius:3}}])},
       performEventPressedMove:({points,performPoint})=>{/* se mueve solo en el tiempo/precio que tocas, como una línea normal */}},H));
     /* vela resaltada mientras eliges (solo se ve en el modo Término de hora) */
     KC.registerOverlay({name:"eagHiC",totalStep:2,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
@@ -521,7 +523,7 @@ function registerAll(){
 /* ===================== Catálogo ===================== */
 const TOOLS=[
   {g:"lines",t:"Líneas",items:[["segment","Línea de tendencia"],["rayLine","Rayo"],["infoLine","Línea de información (precio, %, velas, ángulo)"],["straightLine","Línea extendida"],["trendAngle","Ángulo de tendencia"],["arrow","Flecha"],
-    ["-","Horizontales y verticales"],["horizontalStraightLine","Línea horizontal"],["horizontalRayLine","Rayo horizontal"],["horizontalSegment","Segmento horizontal"],["verticalStraightLine","Línea vertical"],["crossLine","Línea cruzada"],["priceLine","Línea de precio"],
+    ["-","Horizontales y verticales"],["eagCloseTool","Término de hora (dónde cerró la vela)"],["horizontalStraightLine","Línea horizontal"],["horizontalRayLine","Rayo horizontal"],["horizontalSegment","Segmento horizontal"],["verticalStraightLine","Línea vertical"],["crossLine","Línea cruzada"],["priceLine","Línea de precio"],
     ["-","Canales y tridentes"],["parallelStraightLine","Canal paralelo"],["priceChannelLine","Canal de precio"],["regressionTrend","Tendencia de regresión"],["pitchfork","Tridente (Andrews)"]]},
   {g:"fib",t:"Fibonacci y Gann",items:[["fibonacciLine","Retroceso de Fibonacci"],["fibonacciExtension","Extensión de Fibonacci"],["fibonacciSegment","Segmentos de Fibonacci"],["fibTimeZone","Zonas de tiempo de Fibonacci"],["fibonacciSpeedResistanceFan","Abanico de Fibonacci"],["fibonacciCircle","Círculos de Fibonacci"],["fibonacciSpiral","Espiral de Fibonacci"],
     ["-","Gann"],["gannBox","Caja de Gann"],["gannFan","Abanico de Gann"]]},
@@ -570,7 +572,7 @@ const IC={
 
 /* íconos de cada herramienta (24×24) */
 const P=(x,y)=>`<circle cx="${x}" cy="${y}" r="1.7" fill="currentColor" stroke="none"/>`;
-const TI={
+const TI={eagCloseTool:'<rect x="4" y="7" width="5" height="9" rx="1"/><path d="M6.5 4v3M6.5 16v4"/><path d="M9 10h12" stroke="#ff3dbb" stroke-width="2"/><circle cx="9" cy="10" r="1.6" fill="#ff3dbb" stroke="none"/>',
   infoLine:'<path d="M4 18 15 7"/><rect x="14" y="3" width="8" height="5" rx="1"/>'+P(4,18),
   trendAngle:'<path d="M4 18 18 6M4 18h15"/><path d="M11 18a7 7 0 0 0-1.6-4.4"/>',
   crossLine:'<path d="M12 2v20M2 12h20"/>'+P(12,12),
@@ -1072,7 +1074,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     try{ov.onDrawEnd&&ov.onDrawEnd({overlay:ov})}catch(e){}drawingId=null;hideFin();syncPan();return true}
   function showFin(){hideFin();finBtn=document.createElement("button");finBtn.className="wfin";finBtn.textContent="✓ Terminar";finBtn.onclick=e=>{e.stopPropagation();finishFree()};chartEl.appendChild(finBtn)}
   function hideFin(){if(finBtn){finBtn.remove();finBtn=null}}
-  function startTool(name){hideFin();if(!toolOK(name)){cancelDraw();o.onLocked&&o.onLocked("tool",TNAME[name]||name);return}if(name==="eagHighlighter"){startBrush(true);const bb=dbar.querySelector('.dt[data-k="eagHighlighter"]');bb&&bb.classList.add("act");return}if(name==="eagBrush"){startBrush();const bb=dbar.querySelector('.dt[data-k="eagBrush"]');bb&&bb.classList.add("act");return}cancelDraw();
+  function startTool(name){hideFin();if(name==="eagCloseTool"){closeTool(!ctOn);return}if(!toolOK(name)){cancelDraw();o.onLocked&&o.onLocked("tool",TNAME[name]||name);return}if(name==="eagHighlighter"){startBrush(true);const bb=dbar.querySelector('.dt[data-k="eagHighlighter"]');bb&&bb.classList.add("act");return}if(name==="eagBrush"){startBrush();const bb=dbar.querySelector('.dt[data-k="eagBrush"]');bb&&bb.classList.add("act");return}cancelDraw();
     const ts=(o.getToolStyle&&o.getToolStyle(name))||{};
     const ex=Object.assign(name==="eagText"?{text:"Texto"}:name==="eagNote"?{text:"Nota"}:name==="eagEmoji"?{text:"🚀",size:28}:{},ts.ex||{});
     const id=makeOverlay({name,extendData:Object.keys(ex).length?ex:undefined,styles:ts.styles||undefined},true);if(!id)return;drawingId=id;syncPan();
@@ -1565,11 +1567,12 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
      Al tocarla (o soltar el dedo) queda una línea fucsia justo en el precio donde cerró su cuerpo. */
   let ctOn=false,dimC=false,CT=null;const CLC="#ff3dbb";
   function closeTool(on){on=!!on;if(on===ctOn)return;ctOn=on;
-    if(!on){const t=CT;CT=null;if(t){chartEl.removeEventListener("pointermove",t.mv,true);chartEl.removeEventListener("pointerdown",t.dn,true);chartEl.removeEventListener("pointerup",t.up,true);chartEl.removeEventListener("click",t.ck,true);chartEl.removeEventListener("contextmenu",t.cx,true);
+    if(!on){const t=CT;CT=null;if(t){chartEl.removeEventListener("pointermove",t.mv,true);chartEl.removeEventListener("pointerdown",t.dn,true);chartEl.removeEventListener("pointerup",t.up,true);chartEl.removeEventListener("click",t.ck,true);chartEl.removeEventListener("contextmenu",t.cx,true);document.removeEventListener("keydown",t.esc);
         t.ly.remove();if(t.hi)try{chart.removeOverlay({id:t.hi})}catch(e){}t.hid.forEach(id=>{const v=ovs.get(id);if(v)try{chart.overrideOverlay({id,visible:!hidden&&tfOk(v)})}catch(e){}})}
       dimC=false;root.classList.remove("w-ct");try{applyStyles()}catch(e){}paintDbar();o.onCloseTool&&o.onCloseTool(false);return}
     cancelDraw();stopBrush();if(zoomOn)zoomTool(false);closeMenu&&closeMenu();
-    const ly=document.createElement("div");ly.className="wctl";ly.innerHTML=`<span class="wzh">${matchMedia("(pointer:coarse)").matches?"Desliza el dedo hasta la vela y suelta para marcar dónde cerró":"Toca la vela para marcar dónde cerró su cuerpo"} · Esc para salir</span>`;chartEl.appendChild(ly);
+    const ly=document.createElement("div");ly.className="wctl";const mk=window.EAGCierre?window.EAGCierre.maskFor(sym.ticker):null;
+    ly.innerHTML=`<span class="wzh">${matchMedia("(pointer:coarse)").matches?"Desliza el dedo hasta la vela y suelta":"Toca la vela para marcar dónde cerró su cuerpo"}${mk?` · borra ${mk==="up"?"por encima":"por debajo"}`:""}<button data-ctc title="Opciones de Término de hora">⚙ Opciones</button><button data-ctx title="Salir (Esc)">✕</button></span>`;chartEl.appendChild(ly);
     const hid=[];ovs.forEach((v,id)=>{hid.push(id);try{chart.overrideOverlay({id,visible:false})}catch(e){}});
     dimC=true;root.classList.add("w-ct");try{applyStyles()}catch(e){}
     CT={ly,hid,hi:null,k:null,down:null};
@@ -1577,13 +1580,17 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     const show=k=>{if(!CT||!k)return;if(CT.k&&CT.k.timestamp===k.timestamp)return;CT.k=k;const def={points:[{timestamp:k.timestamp,value:k.close}],extendData:{k:[k.open,k.high,k.low,k.close],tc:k.timestamp+msOf(per)}};
       if(CT.hi)chart.overrideOverlay(Object.assign({id:CT.hi},def));else CT.hi=chart.createOverlay(Object.assign({name:"eagHiC",lock:true},def))};
     const inPlot=e=>{const r=chartEl.getBoundingClientRect();return e.clientY-r.top<chartEl.clientHeight-28&&e.clientX-r.left<chartEl.clientWidth-(typeof axW==="number"?axW:60)};
-    CT.mv=e=>{if(!inPlot(e)&&!CT.down)return;show(pick(e));if(CT.down){e.stopPropagation();e.preventDefault()}};
-    CT.dn=e=>{if(!inPlot(e))return;if(e.button!==0&&e.pointerType==="mouse"){closeTool(false);return}e.stopPropagation();e.preventDefault();CT.down={x:e.clientX,y:e.clientY};show(pick(e))};
-    CT.up=e=>{if(!CT||!CT.down)return;e.stopPropagation();e.preventDefault();CT.down=null;const k=pick(e)||CT.k;if(!k)return;
-      importDrawings([{name:"eagClose",points:[{timestamp:k.timestamp,value:k.close}],styles:{line:{color:CLC}},extendData:{tc:k.timestamp+msOf(per)}}]);
+    const onPill=e=>e.target&&e.target.closest&&e.target.closest(".wctl .wzh");
+    ly.querySelector("[data-ctc]").onclick=e=>{e.stopPropagation();closeTool(false);window.EAGCierre&&window.EAGCierre.open()};
+    ly.querySelector("[data-ctx]").onclick=e=>{e.stopPropagation();closeTool(false)};
+    CT.esc=e=>{if(e.key==="Escape")closeTool(false)};document.addEventListener("keydown",CT.esc);
+    CT.mv=e=>{if(onPill(e))return;if(!inPlot(e)&&!CT.down)return;show(pick(e));if(CT.down){e.stopPropagation();e.preventDefault()}};
+    CT.dn=e=>{if(onPill(e)||!inPlot(e))return;if(e.button!==0&&e.pointerType==="mouse"){closeTool(false);return}e.stopPropagation();e.preventDefault();CT.down={x:e.clientX,y:e.clientY};show(pick(e))};
+    CT.up=e=>{if(!CT||!CT.down)return;e.stopPropagation();e.preventDefault();CT.down=null;const k=pick(e)||CT.k;if(!k)return;const C=window.EAGCierre?window.EAGCierre.cfg():{};
+      importDrawings([{name:"eagClose",points:[{timestamp:k.timestamp,value:k.close}],styles:{line:{color:C.color||CLC}},extendData:{tc:k.timestamp+msOf(per),mask:window.EAGCierre?window.EAGCierre.maskFor(sym.ticker):null}}]);
       o.onToast&&o.onToast(`Cierre de la vela de las ${new Intl.DateTimeFormat("es-CO",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:EAG_TZ||undefined}).format(new Date(k.timestamp+msOf(per)))} marcado en ${(+k.close).toLocaleString("en-US",{maximumFractionDigits:5})}.`);
       closeTool(false)};
-    CT.ck=e=>{e.stopPropagation()};CT.cx=e=>{e.preventDefault();e.stopPropagation();closeTool(false)};
+    CT.ck=e=>{if(!onPill(e))e.stopPropagation()};CT.cx=e=>{e.preventDefault();e.stopPropagation();closeTool(false)};
     chartEl.addEventListener("pointermove",CT.mv,true);chartEl.addEventListener("pointerdown",CT.dn,true);chartEl.addEventListener("pointerup",CT.up,true);chartEl.addEventListener("click",CT.ck,true);chartEl.addEventListener("contextmenu",CT.cx,true);
     paintDbar();o.onCloseTool&&o.onCloseTool(true)}
   let pickCb=null,pickNoZoom=false;
@@ -1830,6 +1837,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     if(isTk()){const lc="#2962ff";chart.setStyles({candle:{type:"area",area:{lineSize:1.6,lineColor:lc,smooth:false,value:"close",backgroundColor:[{offset:0,color:"rgba(41,98,255,0.16)"},{offset:1,color:"rgba(41,98,255,0.01)"}]},
       priceMark:{high:{show:false},low:{show:false}},tooltip:{showRule:"none"}}})}
     /* modo limpio (espejo): sin precio, sin hora, sin cuadrícula ni leyenda */
+    try{BGC=getComputedStyle(root).getPropertyValue("--chartbg").trim()||BGC}catch(e){}
     if(o.getClean&&o.getClean()){const off={show:false};chart.setStyles({xAxis:{show:false},yAxis:{show:false},grid:{show:false},candle:{tooltip:{showRule:"none"},priceMark:{show:false}},indicator:{tooltip:{showRule:"none"}},crosshair:{horizontal:{text:off},vertical:{text:off}}})}
     if(dimC&&!hideC){const z="rgba(140,150,170,.16)";chart.setStyles({candle:{bar:{upColor:z,downColor:z,noChangeColor:z,upBorderColor:z,downBorderColor:z,noChangeBorderColor:z,upWickColor:z,downWickColor:z,noChangeWickColor:z},priceMark:{last:{show:false}}}})}
     if(hideC){const z="rgba(0,0,0,0)";chart.setStyles({candle:{bar:{upColor:z,downColor:z,noChangeColor:z,upBorderColor:z,downBorderColor:z,noChangeBorderColor:z,upWickColor:z,downWickColor:z,noChangeWickColor:z},
