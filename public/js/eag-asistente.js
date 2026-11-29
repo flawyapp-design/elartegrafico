@@ -176,6 +176,20 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
     if(/^(horizontalStraightLine|horizontalRayLine|priceLine|eagClose)$/.test(a.clave))pts.length=1;
     k.importDrawings([{name:a.clave,points:pts,extendData:a.texto?{text:a.texto}:undefined}]);return`${t[1]} dibujada${p2!=null?` entre ${Math.min(p1,p2)} y ${Math.max(p1,p2)}`:` en ${p1}`}.`}
   case"aprender_alias":{const d=String(a.dice||"").toLowerCase().trim(),m=String(a.significa||"").trim();if(!d||!m)return"Faltan datos.";const C=cfg();C.alias[d]=m;X.save();return`Aprendido: "${d}" es ${m}.`}
+  case"marcar_fractales":{await ready(k);const L=k.chart.getDataList();if(L.length<7)return"Sin velas suficientes.";const ms=msK(L),n=Math.max(1,Math.min(5,Math.round(+a.lados||2)));
+    let from=0;if(a.velas>0)from=Math.max(0,L.length-Math.round(+a.velas));else{const h=+a.horas>0?+a.horas:3;const t0=L[L.length-1].timestamp-h*3600e3;while(from<L.length&&L[from].timestamp<t0)from++}
+    const tipo=a.tipo||"ambos",pr=(k.getSymbol()||{}).pricePrecision||3,F=v=>(+v).toFixed(pr);
+    /* quita los fractales que marcó antes (solo los suyos) */
+    if(a.borrar_anteriores!==false)k.listOv().filter(d=>d.extendData&&d.extendData.fr).forEach(d=>k.removeOvId(d.id));
+    const out=[],hi=[],lo=[];
+    for(let i=Math.max(from,n);i<L.length-n;i++){const c=L[i];let up=tipo!=="bajos",dn=tipo!=="altos";
+      for(let j=1;j<=n&&(up||dn);j++){if(!(c.high>L[i-j].high&&c.high>=L[i+j].high))up=false;if(!(c.low<L[i-j].low&&c.low<=L[i+j].low))dn=false}
+      if(up){hi.push(c);out.push({name:"arrowMarkDown",points:[{timestamp:c.timestamp,value:c.high}],styles:{polygon:{color:"#f23645",borderColor:"#f23645"}},extendData:{fr:1,color:"#f23645"}});
+        if(a.lineas)out.push({name:"horizontalRayLine",points:[{timestamp:c.timestamp,value:c.high},{timestamp:c.timestamp+ms,value:c.high}],styles:{line:{color:"#f23645",size:1,style:"dashed",dashedValue:[4,4]}},extendData:{fr:1}})}
+      if(dn){lo.push(c);out.push({name:"arrowMarkUp",points:[{timestamp:c.timestamp,value:c.low}],styles:{polygon:{color:"#089981",borderColor:"#089981"}},extendData:{fr:1,color:"#089981"}});
+        if(a.lineas)out.push({name:"horizontalRayLine",points:[{timestamp:c.timestamp,value:c.low},{timestamp:c.timestamp+ms,value:c.low}],styles:{line:{color:"#089981",size:1,style:"dashed",dashedValue:[4,4]}},extendData:{fr:1}})}}
+    if(!out.length)return`No encontré fractales en ese rango (${L.length-from} velas de ${k.getPeriod().text}).`;k.importDrawings(out);
+    return`Marqué ${hi.length} fractales altos y ${lo.length} bajos en ${L.length-from} velas de ${k.getPeriod().text}. Altos: ${hi.slice(-5).map(c=>F(c.high)).join(", ")||"—"}. Bajos: ${lo.slice(-5).map(c=>F(c.low)).join(", ")||"—"}.`}
   case"vigilar_spikes":{const W=window.EAGSpikes;if(!W)return"El vigilante de spikes no está disponible.";const M=X.markets().map(m=>m.t);
     const fix=L=>(L||[]).map(t=>String(t).trim().toUpperCase()).filter(t=>M.includes(t));const bad=[].concat(a.agregar||[],a.solo||[]).filter(t=>!M.includes(String(t).trim().toUpperCase())||!W.ok(String(t).trim().toUpperCase()));
     let cur=null;if(a.mercado_abierto){try{cur=X.active().kc.getSymbol().ticker}catch(e){}}
