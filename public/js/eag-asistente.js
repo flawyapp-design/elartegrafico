@@ -5,7 +5,7 @@
    - "Oye Arte": si activas la escucha continua, basta con decir "Oye Arte, ..." */
 (function(){
 "use strict";
-let X=null,pan=null,btn=null,rec=null,listening=false,wake=null,hist=[],busy=false,talking=false,glow=null;
+let X=null,pan=null,btn=null,rec=null,listening=false,wake=null,hist=[],busy=false,talking=false,glow=null,convo=false;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const cfg=()=>{const S=X.SAVE;if(!S.arte||typeof S.arte!=="object")S.arte={};const d={voz:true,oye:false,min:false,x:null,y:null,rate:1.05,vol:1,alias:{}};for(const k in d)if(S.arte[k]===undefined)S.arte[k]=d[k];return S.arte};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -23,15 +23,15 @@ function listen(silent){silent=silent===true;if(!SR){X.toast("Tu navegador no de
   /* termina cuando dejas de hablar ~1.6 s (o a los 7 s si no dijiste nada), en vez de cortarse al primer silencio corto */
   const arm=ms=>{clearTimeout(sil);sil=setTimeout(()=>{try{rec.stop()}catch(x){}},ms)};arm(7000);
   rec.onresult=e=>{any=true;let t="";for(let i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=e.results[i][0].transcript+" "}live(fin+t);arm(1600)};
-  rec.onerror=e=>{if(e.error==="not-allowed")X.toast("Permite el micrófono para hablarle a Arte (candado de la barra de direcciones).")};
-  rec.onend=()=>{clearTimeout(sil);listening=false;paintBtn();live("");const q=fin.trim();if(q)ask(q,silent);else startWake()};
+  rec.onerror=e=>{if(e.error==="not-allowed"&&convo){convo=false;btn&&btn.classList.remove("convo")}if(e.error==="not-allowed")X.toast("Permite el micrófono para hablarle a Arte (candado de la barra de direcciones).")};
+  rec.onend=()=>{clearTimeout(sil);listening=false;paintBtn();live("");const q=fin.trim();if(q)ask(q,silent);else if(convo)convoNext();else startWake()};
   try{speechSynthesis.cancel()}catch(e){}listening=true;paintBtn();if(!silent)open();else bubble("Te escucho…");try{rec.start()}catch(e){listening=false;paintBtn()}}
 /* "Oye Arte": escucha continua en segundo plano que solo reacciona a la palabra clave */
 /* acepta cómo suele entenderlo el reconocedor cuando hablas normal: "oye arte", "oyarte", "hoy arte", "olle arte", "hey arte", "o arte"… */
 const WAKE=/(?:^|\s)(?:oye|oie|olle|oyes|hoy|oy|hey|ey|hei|hola|o|ok|okay)\s*,?\s*(?:arte|harte|arté|arthe|artes)\b[\s,.:¡!¿?]*(.*)|(?:^|\s)(?:oyarte|oiarte|ollarte|heyarte)\b[\s,.:¡!¿?]*(.*)/i;
 let woke=false,wokeT=null,wokeQ="";
 function wakeHit(q){clearTimeout(wokeT);woke=false;stopWake();q=(q||"").trim();if(q.length>2)ask(q,true);else{say("Dime");setTimeout(()=>listen(true),600)}}
-function startWake(){if(!SR||!cfg().oye||wake||listening||document.hidden)return;try{wake=new SR();wake.lang="es-CO";wake.continuous=true;wake.interimResults=true;wake.maxAlternatives=5;
+function startWake(){if(!SR||!cfg().oye||wake||listening||convo||document.hidden)return;try{wake=new SR();wake.lang="es-CO";wake.continuous=true;wake.interimResults=true;wake.maxAlternatives=5;
   wake.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];let m=null;for(let j=0;j<r.length&&!m;j++)m=(r[j].transcript||"").toLowerCase().match(WAKE);if(!m)continue;
     const q=(m[1]||m[2]||"").trim();
     if(r.isFinal){wakeHit(q);return}
@@ -75,6 +75,7 @@ function context(deep){const P=X.active(),k=P&&P.kc;if(!k)return"";let s="";try{
   try{const D=drawList(k);if(D.length){s+="Dibujos en el gráfico (id: tipo · precios · velas atrás desde→hasta, 0 = vela actual, negativo = futuro · color · en pantalla). Para cambiarlos usa editar_dibujo:\n"+D.map(d=>`${d.id}: ${d.tipo}${d.texto?" «"+d.texto+"»":""} · ${d.box?`${f(d.abajo)}–${f(d.arriba)}`:d.precios.map(f).join(", ")} · ${d.desde}→${d.hasta} · ${d.color||""}${d.vis?"":" · oculto"}${d.enPantalla?" · en pantalla":""}`).join("\n")+"\n"}}catch(e){}
   try{const G=window.EAGGaps&&window.EAGGaps._last()[sy.ticker];if(G&&G.length)s+="Gaps pendientes: "+G.slice(0,10).map(g=>`${g.tf} ${f(g.lo)}–${f(g.hi)}`).join("; ")+"\n"}catch(e){}
   s+=`Espejo ${window.__eagMirror&&window.__eagMirror.state()?"abierto":"cerrado"}.\n`}catch(e){}
+  if(convo)s+="Modo conversación activo: él te habla por voz de corrido; responde corto, natural y hablado (sin listas ni símbolos).\n";
   try{const C=cfg();s+=`Tu voz: volumen ${Math.round((C.vol!=null?C.vol:1)*100)}%, velocidad ${(C.rate||1.05).toFixed(2)}${C.voz?"":", en silencio"}.\n`}catch(e){}
   try{const A=cfg().alias||{};const k2=Object.keys(A);if(k2.length)s+="Alias aprendidos (dice → significa): "+k2.map(x=>x+" → "+A[x]).join("; ")+"\n"}catch(e){}
   try{const A=X.settings();if(A.length)s+="Ajustes de Configuración (id = nombre [estado]): "+A.map(x=>`${x.id} = ${x.label} [${x.on?"encendido":"apagado"}]`).join("; ")+"\n"}catch(e){}
@@ -150,7 +151,15 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
 /* ---------- conversación ---------- */
 async function call(messages,deep){const token=await X.token();const r=await fetch("/api/asistente",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token,messages,analisis:deep})});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error==="falta_clave"?"Falta la clave de Anthropic en Vercel (ANTHROPIC_API_KEY).":j.error||("Error "+r.status));return j}
-async function ask(q,silent){if(busy)return;busy=true;paintBtn();if(!silent)open();add("yo",q);thinking(true);if(silent)bubble("🎙 "+q);
+/* modo conversación: después de cada respuesta vuelve a escucharte solo, hasta que le digas que terminaron */
+const CONVO_ON=/modo\s+(?:de\s+)?conversaci[oó]n|conversemos|hablemos un rato|vamos a conversar/i;
+const CONVO_OFF=/(?:listo|bueno|gracias|ya|ok)?[\s,]*arte[\s,]*(?:ya\s+)?(?:terminamos|termina|terminemos|chao|adi[oó]s|hasta luego|pausa|para ya|eso es todo)|^\s*(?:ya\s+)?terminamos\b|^\s*eso es todo\b|sal(?:ir|te)? del modo conversaci|(?:quita|apaga|desactiva)(?:r)? (?:el )?modo conversaci/i;
+function convoNext(){if(!convo)return;const go=()=>{if(!convo||listening||busy)return;try{if(speechSynthesis.speaking){setTimeout(go,250);return}}catch(e){}listen(true)};setTimeout(go,350)}
+function setConvo(on){convo=!!on;btn&&btn.classList.toggle("convo",convo);if(pan){const b=pan.querySelector('[data-a="convo"]');b&&b.classList.toggle("on",convo)}paintBtn();
+  if(convo){stopWake();bubble("💬 Modo conversación: te escucho después de cada respuesta. Di \"Listo Arte, terminamos\" para pausar.",6000);say("Modo conversación activado. Te escucho.");convoNext()}
+  else{try{rec&&listening&&rec.abort()}catch(e){}bubble("Conversación en pausa. Di \"Oye Arte\" cuando me necesites.",4500);say("Listo, quedo en pausa.");setTimeout(startWake,1500)}}
+async function ask(q,silent){if(convo&&CONVO_OFF.test(q)){add("yo",q);setConvo(false);return}if(!convo&&CONVO_ON.test(q)&&q.replace(CONVO_ON,"").replace(/[\s,.!¡¿?]|activa(r)?|pon(er|me)?|el|en|arte|oye/gi,"").length<3){add("yo",q);setConvo(true);return}
+  if(busy)return;busy=true;paintBtn();if(!silent)open();add("yo",q);thinking(true);if(silent)bubble("🎙 "+q);
   const deep=/analiza|análisis|qué ves|que ves|cómo ves|como ves|explica|tendencia|qué opinas|que opinas/i.test(q);
   /* el estado actual del gráfico va pegado a tu pedido (solo en este turno) */
   const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido]\n${q}`});let final="";
@@ -163,14 +172,14 @@ async function ask(q,silent){if(busy)return;busy=true;paintBtn();if(!silent)open
   catch(e){add("err",e.message);say("No pude conectarme: "+e.message);if(silent)bubble("⚠ "+e.message,6000)}
   finally{thinking(false);busy=false;setTimeout(paintBtn,0);
     /* turno terminado: se deja solo el texto (sin razonamiento interno ni el estado viejo del gráfico) para el próximo pedido */
-    try{if(hist[turn])hist[turn].content=q;hist=hist.map(m=>m.role==="assistant"&&Array.isArray(m.content)?{role:"assistant",content:m.content.filter(c=>c.type!=="thinking"&&c.type!=="redacted_thinking")}:m).filter(m=>!(m.role==="assistant"&&Array.isArray(m.content)&&!m.content.length))}catch(e){}if(hist.length>30)hist=hist.slice(-20);while(hist.length&&(hist[0].role!=="user"||typeof hist[0].content!=="string"))hist.shift();startWake()}}
+    try{if(hist[turn])hist[turn].content=q;hist=hist.map(m=>m.role==="assistant"&&Array.isArray(m.content)?{role:"assistant",content:m.content.filter(c=>c.type!=="thinking"&&c.type!=="redacted_thinking")}:m).filter(m=>!(m.role==="assistant"&&Array.isArray(m.content)&&!m.content.length))}catch(e){}if(hist.length>30)hist=hist.slice(-20);while(hist.length&&(hist[0].role!=="user"||typeof hist[0].content!=="string"))hist.shift();if(convo)convoNext();else startWake()}}
 
 /* ---------- interfaz ---------- */
 /* globito junto al botón para cuando hablas con "Oye Arte" sin abrir el chat */
 let bT=0;function bubble(t,ms){if(!btn)return;let b=document.querySelector(".ar-bub");if(!b){b=document.createElement("div");b.className="ar-bub";b.onclick=()=>{b.remove();open()};(X.host()||document.body).appendChild(b)}
   b.textContent=t;const r=btn.getBoundingClientRect();b.style.right=Math.max(8,innerWidth-r.right)+"px";b.style.bottom=(innerHeight-r.top+10)+"px";clearTimeout(bT);bT=setTimeout(()=>b.remove(),ms||4000)}
 /* brillo tipo Siri en los bordes de la pantalla: se ve cuando Arte te escucha, piensa o habla con el chat cerrado */
-function paintGlow(){const closed=!pan||pan.hidden,st=!closed?"":listening||woke?"oye":busy?"piensa":talking?"habla":"";
+function paintGlow(){const closed=!pan||pan.hidden,st=!closed?"":listening||woke?"oye":busy?"piensa":talking?"habla":convo?"convo":"";
   if(!st){if(glow){glow.classList.remove("in");const g=glow;glow=null;setTimeout(()=>g.remove(),350)}return}
   if(!glow){glow=document.createElement("div");glow.className="ar-glow";glow.setAttribute("aria-hidden","true");glow.innerHTML='<b></b><i></i>';document.body.appendChild(glow);requestAnimationFrame(()=>glow&&glow.classList.add("in"))}
   glow.dataset.st=st}
@@ -179,7 +188,7 @@ function live(t){const el=pan&&pan.querySelector(".ar-live");if(el){el.textConte
 function thinking(on){const el=pan&&pan.querySelector(".ar-dots");if(el)el.hidden=!on}
 function add(who,t){if(!pan){open();pan.hidden=true}const box=pan.querySelector(".ar-log");const d=document.createElement("div");d.className="ar-m "+who;d.textContent=t;box.appendChild(d);box.scrollTop=box.scrollHeight}
 function open(){if(pan){pan.hidden=false;return}const C=cfg();pan=document.createElement("div");pan.className="ar-pan";pan.setAttribute("role","dialog");pan.setAttribute("aria-label","Asistente Arte");
-  pan.innerHTML=`<div class="ar-h"><span class="ar-orb"></span><b>Arte</b><small>tu asistente</small><button data-a="voz" title="Voz de respuesta">${C.voz?"🔊":"🔇"}</button><button data-a="oye" class="${C.oye?"on":""}" title='Escucha "Oye Arte"'>👂</button><button data-a="set" title="Volumen y velocidad de la voz">⚙</button><button data-a="min" title="Minimizar">–</button><button data-a="x" title="Cerrar">✕</button></div>
+  pan.innerHTML=`<div class="ar-h"><span class="ar-orb"></span><b>Arte</b><small>tu asistente</small><button data-a="voz" title="Voz de respuesta">${C.voz?"🔊":"🔇"}</button><button data-a="oye" class="${C.oye?"on":""}" title='Escucha "Oye Arte"'>👂</button><button data-a="convo" class="${convo?"on":""}" title="Modo conversación (o di: Oye Arte, modo conversación)">💬</button><button data-a="set" title="Volumen y velocidad de la voz">⚙</button><button data-a="min" title="Minimizar">–</button><button data-a="x" title="Cerrar">✕</button></div>
     <div class="ar-set" hidden><label>Volumen <input type="range" data-s="vol" min="0" max="100" step="5" value="${Math.round((C.vol!=null?C.vol:1)*100)}"><output>${Math.round((C.vol!=null?C.vol:1)*100)}%</output></label>
       <label>Velocidad <input type="range" data-s="rate" min="70" max="160" step="5" value="${Math.round((C.rate||1.05)*100)}"><output>${(C.rate||1.05).toFixed(2)}×</output></label></div>
     <div class="ar-log"><div class="ar-m arte">Hola Nicolás. Dime qué hago: "pon Crash 500 en 5 minutos", "márcame una zona de compra entre 15600 y 15650", "abre el espejo" o "¿qué ves en el gráfico?".</div></div>
@@ -189,6 +198,7 @@ function open(){if(pan){pan.hidden=false;return}const C=cfg();pan=document.creat
   pan.querySelector('[data-a="x"]').onclick=()=>{pan.hidden=true};
   pan.querySelector('[data-a="min"]').onclick=()=>{C.min=!C.min;X.save();pan.classList.toggle("min",C.min)};
   pan.querySelector('[data-a="voz"]').onclick=e=>{C.voz=!C.voz;X.save();e.currentTarget.textContent=C.voz?"🔊":"🔇";if(!C.voz)try{speechSynthesis.cancel()}catch(x){}};
+  pan.querySelector('[data-a="convo"]').onclick=()=>setConvo(!convo);
   pan.querySelector('[data-a="set"]').onclick=e=>{const b=pan.querySelector(".ar-set");b.hidden=!b.hidden;e.currentTarget.classList.toggle("on",!b.hidden)};
   pan.querySelectorAll(".ar-set input").forEach(r=>{const out=r.nextElementSibling,k=r.dataset.s;r.oninput=()=>{const v=+r.value/100;C[k]=v;out.textContent=k==="vol"?r.value+"%":v.toFixed(2)+"×"};
     r.onchange=()=>{X.save();if(!C.voz){C.voz=true;pan.querySelector('[data-a="voz"]').textContent="🔊"}say("Así sueno ahora.")}});
