@@ -1476,6 +1476,11 @@ html.light .mw-t b,html.light .mw-b button{color:#1b2440}html.light .mw-sum{colo
 .mir-win.nw .mw-b button span,.mir-win.nw .mw-t span{display:none}.mir-win.xnw .mw-sz,.mir-win.xnw [data-a="back"]{display:none}
 .mir-win.clean .mw-t [data-rng],.mir-win.clean .mw-sum .px,.mir-win.clean .mw-c .wbar,.mir-win.clean .mw-c .wfoot,.mir-win.clean .mw-c .wwm,.mir-win.clean .mw-c .wcd,.mir-win.clean .mw-c .wclk,.mir-win.clean .mw-c .wnav,.mir-win.clean .mw-c .wjr,.mir-win.clean .mw-c .wtrk{display:none!important}
 html.mir-on .pop{z-index:90!important}
+/* Término de hora */
+.wctl{position:absolute;inset:0;z-index:7;pointer-events:none;box-shadow:inset 0 0 0 2px rgba(255,61,187,.45);border-radius:2px}
+.wctl .wzh{position:absolute;top:10px;left:50%;transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:var(--card);border:1px solid rgba(255,61,187,.55);font-size:12.5px;white-space:nowrap;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.25);opacity:1;color:var(--fg);max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis}
+.w-ct .wchart,.w-ct .wchart canvas{cursor:crosshair!important;touch-action:none}
+.dt[data-x="ctime"].on{background:rgba(255,61,187,.16);color:#ff7fd4}
 /* ojito: ocultar velas */
 .weye{width:28px;height:26px;display:inline-grid;place-items:center;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--mut,#8a96b2);cursor:pointer;margin-right:2px}
 .weye:hover{color:var(--fg);background:rgba(128,128,128,.14)}.weye .weye-x{display:none}.weye.on{color:#e2b55c;border-color:rgba(226,181,92,.45);background:rgba(226,181,92,.12)}.weye.on .weye-x{display:inline}
