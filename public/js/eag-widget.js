@@ -53,7 +53,7 @@ function boxPts(a,b){const both=a.dataIndex!=null&&b.dataIndex!=null;
   return[P(L,T),P(R,T),P(R,B),P(L,B),P(mid,T),P(R,(T+B)/2),P(mid,B),P(L,(T+B)/2)]}
 let registered=false;let EAG_TZ="America/Bogota";
 /* tamaño de letra de la regla (lo pone cada gráfico en applyStyles): las etiquetas de los dibujos crecen igual que los precios */
-let AXF=11,BGC="#0b0c0e";const OVW=new Map();/* id del dibujo → precio actual de su gráfico (para redibujar la línea del precio sobre lo borrado) */const axPad=()=>Math.round(AXF*.28);
+let AXF=11,BGC="#0b0c0e";const OVW=new Map();/* id del dibujo → su gráfico (velas y precio actual), para borrar velas completas y redibujar la línea del precio */const axPad=()=>Math.round(AXF*.28);
 /* eje del tiempo: siempre tamaño normal (el tamaño de letra del usuario solo agranda la regla de precios) */
 const axStX=bg=>({color:"#fff",size:AXF,backgroundColor:bg,paddingLeft:5,paddingRight:5,paddingTop:3,paddingBottom:3,borderRadius:2});
 const axSt=(bg,x)=>Object.assign({color:"#fff",size:AXF,backgroundColor:bg,paddingLeft:Math.round(AXF*.4),paddingRight:Math.round(AXF*.4),paddingTop:axPad(),paddingBottom:axPad(),borderRadius:2},x||{});
@@ -87,11 +87,16 @@ function registerAll(){
     /* Término de hora: dónde cerró exactamente el cuerpo de una vela (línea fucsia hacia atrás, para ver qué zonas del pasado quedaron habilitadas) */
     const hhmm=ts=>{try{return new Intl.DateTimeFormat("es-CO",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:EAG_TZ||undefined}).format(new Date(ts))}catch(e){return""}};
     KC.registerOverlay(Object.assign({name:"eagClose",totalStep:2,needDefaultPointFigure:true,
-      createPointFigures:({overlay,coordinates,bounding,yAxis})=>{if(!coordinates.length)return[];const c=coordinates[0],col=lineCol(overlay,null),e=overlay.extendData||{};
-        /* borrar el gráfico hacia atrás: por encima del cierre (Boom) o por debajo (Crash), para ver solo lo que queda habilitado */
-        const M=e.mask==="up"?[{type:"rect",ignoreEvent:true,attrs:{x:0,y:0,width:Math.max(0,c.x),height:Math.max(0,c.y)},styles:{style:"fill",color:BGC}}]:e.mask==="down"?[{type:"rect",ignoreEvent:true,attrs:{x:0,y:c.y,width:Math.max(0,c.x),height:Math.max(0,bounding.height-c.y)},styles:{style:"fill",color:BGC}}]:[];
-        /* lo borrado tapaba la línea del precio actual: se vuelve a dibujar encima, igual que la original */
-        if(M.length&&yAxis){try{const g=OVW.get(overlay.id),lp=g&&g();if(lp){const py=yAxis.convertToPixel(lp.v);if(isFinite(py)&&(e.mask==="up"?py<c.y:py>c.y))M.push({type:"line",ignoreEvent:true,attrs:{coordinates:[{x:0,y:py},{x:c.x,y:py}]},styles:{color:lp.col,size:1,style:"dashed",dashedValue:[4,4]}})}}catch(x){}}
+      createPointFigures:({overlay,coordinates,bounding,xAxis,yAxis,barSpace})=>{if(!coordinates.length)return[];const c=coordinates[0],col=lineCol(overlay,null),e=overlay.extendData||{};
+        /* borrar hacia atrás las velas COMPLETAS que tocaron el cierre (aunque sea con la mecha): por encima en Boom, por debajo en Crash.
+           Las que quedan a la vista son las que siguen habilitadas. */
+        const M=[];const W=OVW.get(overlay.id);
+        if((e.mask==="up"||e.mask==="down")&&W&&xAxis&&yAxis){try{const L=W.list(),lv=overlay.points[0].value,t0=overlay.points[0].timestamp;
+            let hi=L.length-1,lo=0;while(lo<hi){const m=(lo+hi+1)>>1;if(L[m].timestamp<=t0)lo=m;else hi=m-1}const end=lo;
+            const first=Math.max(0,Math.floor(xAxis.convertFromPixel(0))-1),hb=Math.max(1.5,((barSpace&&barSpace.halfGapBar)||2)+1.5);
+            for(let i=first;i<end;i++){const k=L[i];if(!k)continue;if(e.mask==="up"?k.high>=lv:k.low<=lv){const x=xAxis.convertToPixel(i),y1=yAxis.convertToPixel(k.high),y2=yAxis.convertToPixel(k.low);
+              M.push({type:"rect",ignoreEvent:true,attrs:{x:x-hb,y:Math.min(y1,y2)-2,width:hb*2,height:Math.abs(y2-y1)+4},styles:{style:"fill",color:BGC}})}}
+            const lp=W.last();if(lp&&M.length){const py=yAxis.convertToPixel(lp.v);if(isFinite(py))M.push({type:"line",ignoreEvent:true,attrs:{coordinates:[{x:0,y:py},{x:c.x,y:py}]},styles:{color:lp.col,size:1,style:"dashed",dashedValue:[4,4]}})}}catch(x){}}
         return M.concat([{type:"line",attrs:{coordinates:[{x:0,y:c.y},c]},styles:{color:col,size:1.6}},
           {type:"circle",ignoreEvent:true,attrs:{x:c.x,y:c.y,r:3.5},styles:{style:"fill",color:col}},
           {type:"text",ignoreEvent:true,attrs:{x:c.x-6,y:e.mask==="down"?c.y-4:e.mask==="up"?c.y+4:c.y-4,text:(e.auto?"⏱ ":"")+"Cierre "+(e.tc?hhmm(e.tc):""),align:"right",baseline:e.mask==="up"?"top":"bottom"},styles:{color:"#fff",size:Math.max(10,AXF-1),backgroundColor:col,paddingLeft:5,paddingRight:5,paddingTop:2,paddingBottom:2,borderRadius:3}}])},
@@ -1115,7 +1120,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
       onRemoved:e=>{SELBOX.delete(e.overlay.id);if(bulk)return false;ovs.delete(e.overlay.id);if(selId===e.overlay.id){selId=null;hideStyleBar()}persist();return false},
       onDoubleClick:e=>{if(e.overlay.id!==drawingId)openCtx(e.overlay.id,e,true);return false},
       onRightClick:e=>{ovCtxAt=Date.now();try{if(e.overlay.id===drawingId){if(!finishFree())cancelDraw();return true}panelPos=null;closeMenu();openCtx(e.overlay.id,e,true,"estilo")}catch(x){}return true}});
-    if(id){OVSYM.set(id,sym&&sym.ticker);if(def.name==="eagClose")OVW.set(id,lastPx);ovs.set(id,{name:def.name,styles:def.styles||null,extendData:def.extendData||null,lock:!!def.lock,points:def.points||null,tfv:def.tfv&&def.tfv.length?def.tfv.slice():null,ctf:def.ctf||null,hid:!!def.hid,at:def.at||(drawing===false?0:Date.now())});if(!drawing)ovs.get(id).done=true}
+    if(id){OVSYM.set(id,sym&&sym.ticker);if(def.name==="eagClose")OVW.set(id,{last:lastPx,list:()=>chart.getDataList()});ovs.set(id,{name:def.name,styles:def.styles||null,extendData:def.extendData||null,lock:!!def.lock,points:def.points||null,tfv:def.tfv&&def.tfv.length?def.tfv.slice():null,ctf:def.ctf||null,hid:!!def.hid,at:def.at||(drawing===false?0:Date.now())});if(!drawing)ovs.get(id).done=true}
     return id}
   /* ---------- capas de solo lectura (Modo Clase y Zonas del profe): no se guardan ni se pueden mover ---------- */
   let guest={},guestIds=[];const guestG={};
