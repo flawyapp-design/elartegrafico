@@ -346,7 +346,7 @@ function start(){
   function tickOff(s,who){const L=TKL.get(s);if(L){L.delete(who);if(!L.size)TKL.delete(s)}tickDrop(s)}
   /* los ticks llegan con la hora en segundos: si hay varios en el mismo segundo se separan 1 ms para que no se pisen */
   const tickList=(P,T,prev)=>{const out=[];let pv=prev||0;for(let i=0;i<P.length;i++){let t=(+T[i])*1000;if(t<=pv)t=pv+1;pv=t;const v=+P[i];out.push({timestamp:t,open:v,high:v,low:v,close:v,volume:0})}return out};
-  let paneSeq=0;
+  let paneSeq=0;const HCACHE=new Map();
   function Datafeed(){
     const me="p"+(++paneSeq)+":";let tkLast=0;
     return{
@@ -356,7 +356,14 @@ function start(){
       subscribe(sym,period,cb){const RP=window.EAGReplay;if(RP&&RP.on()){RP.sub(me,sym,period,cb);return}liveSub(sym,period,cb)},
       unsubscribe(sym,period){const RP=window.EAGReplay;RP&&RP.unsub(me);liveUnsub(sym,period)}
     };
-    async function realHist(sym,period,from,to,noAdj){{
+    /* pedidos del historial "hasta ahora" iguales y casi simultáneos (gráfico grande, Multi-TF, espejo) comparten una sola respuesta */
+    async function realHist(sym,period,from,to,noAdj){const now=Date.now();
+      if(!noAdj&&period&&period.timespan!=="tick"&&to>=now-5000){const k=sym+"|"+period.text+"|"+Math.round((to-from)/1000);const c=HCACHE.get(k);
+        if(c&&now-c.t<4000)return(await c.p).map(x=>Object.assign({},x));
+        const pr=realHist0(sym,period,from,to,noAdj);HCACHE.set(k,{t:now,p:pr});if(HCACHE.size>40)HCACHE.delete(HCACHE.keys().next().value);
+        try{return(await pr).map(x=>Object.assign({},x))}catch(e){HCACHE.delete(k);throw e}}
+      return realHist0(sym,period,from,to,noAdj)}
+    async function realHist0(sym,period,from,to,noAdj){{
         if(period&&period.timespan==="tick"){const live=to>=Date.now()-3000;
           try{const m=await feed.ask(Object.assign({ticks_history:sym.ticker,style:"ticks",count:1000},live?{end:"latest"}:{end:Math.floor(to/1000)}));const h=m.history||{};
             const L=tickList(h.prices||[],h.times||[]);if(live&&L.length)tkLast=L[L.length-1].timestamp;return L}
@@ -729,6 +736,7 @@ function start(){
     (pop.parentNode||document.body).appendChild(w);
     if(SAVE.mirClean===true)w.classList.add("clean");
     const kc=window.EAGWidget({container:w.querySelector(".kc"),getClean:()=>SAVE.mirClean===true,symbol:findInfo(sy),
+      seed:(s2,p2)=>{try{const M=P0.kc;if(M.getSymbol().ticker===s2.ticker&&M.getPeriod().text===p2.text)return M.rawData()}catch(e){}return null},
       onTFClick:a=>{const P={kc:MIR&&MIR.kc};if(!P.kc)return;pop.hidden||pop.dataset.for!=="tf"?openTF(P,a):closePop()},onPickTF:t=>{try{MIR.kc.setPeriod(perOf(t))}catch(e){}},period:perFind(tf),datafeed:Datafeed(),theme:CF().theme,timezone:TZ,magnet:SAVE.magnet,
       getFavTF:()=>SAVE.tfFav,drawTfOnly:()=>!!SAVE.cfg.drawTf,getToolStyle:n=>(SAVE.toolStyles||{})[n],
       onDrawingsChange:tk=>panes.forEach(q=>{try{if(q.kc&&q.kc.getSymbol().ticker===tk)q.kc.reloadDrawings()}catch(e){}})});
@@ -736,8 +744,8 @@ function start(){
     setTimeout(()=>{try{kc.setStyles(styFor());kc.setDrawingBar&&kc.setDrawingBar(false)}catch(e){}},0);
     mirPlace(g);mirWire();document.documentElement.classList.add("mir-on");const b=document.getElementById("mirb");b&&b.classList.add("on");
     MIR.T=setInterval(mirTick,700);mirLoop();
-    if(z0){setTimeout(()=>mirSetZone(z0,true),700);toast("🪞 Listo: esa zona queda en el espejo. Vuelve al presente y marca viéndola.");try{P0.kc.chart.scrollToRealTime(400)}catch(e){}}
-    else{setTimeout(()=>mirBack(3),1100);toast("🪞 Espejo abierto.")}}
+    if(z0){requestAnimationFrame(()=>mirSetZone(z0,true));toast("🪞 Listo: esa zona queda en el espejo. Vuelve al presente y marca viéndola.");try{P0.kc.chart.scrollToRealTime(400)}catch(e){}}
+    else{requestAnimationFrame(()=>mirBack(3));toast("🪞 Espejo abierto.")}}
   /* pone una zona como espejo: la ventana muestra ese tramo y la marca con un recuadro */
   async function mirSetZone(z,fit){if(!MIR)return;MIR.zone=z;window.__mz=z;
     if(fit){try{await MIR.kc.fitRange(z.t0,z.t1)}catch(e){}if(!MIR)return}
@@ -753,9 +761,11 @@ function start(){
   const mirSave=()=>{if(!MIR)return;const r=MIR.w.getBoundingClientRect();SAVE.mirGeo=Object.assign(MGEO(),{x:r.left,y:r.top,w:r.width,h:MIR.w.classList.contains("min")?MGEO().h:r.height,min:MIR.w.classList.contains("min")});save()};
   function mirWire(){const w=MIR.w,h=w.querySelector(".mw-h");
     h.addEventListener("pointerdown",e=>{if(e.target.closest("button"))return;e.preventDefault();const r=w.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;h.setPointerCapture(e.pointerId);
-      h.onpointermove=ev=>{w.style.left=Math.max(4,Math.min(innerWidth-120,ev.clientX-dx))+"px";w.style.top=Math.max(4,Math.min(innerHeight-40,ev.clientY-dy))+"px"};h.onpointerup=()=>{h.onpointermove=null;mirSave()}});
+      let mv=null,mq=0;w.classList.add("drag");
+      h.onpointermove=ev=>{mv=ev;if(mq)return;mq=requestAnimationFrame(()=>{mq=0;w.style.left=Math.max(4,Math.min(innerWidth-120,mv.clientX-dx))+"px";w.style.top=Math.max(4,Math.min(innerHeight-40,mv.clientY-dy))+"px"})};
+      h.onpointerup=h.onpointercancel=()=>{h.onpointermove=null;w.classList.remove("drag");mirSave()}});
     const rz=w.querySelector(".mw-rz");rz.addEventListener("pointerdown",e=>{e.preventDefault();e.stopPropagation();const r=w.getBoundingClientRect(),x0=e.clientX,y0=e.clientY;rz.setPointerCapture(e.pointerId);
-      rz.onpointermove=ev=>{w.style.width=Math.max(300,Math.min(innerWidth-r.left-4,r.width+ev.clientX-x0))+"px";w.style.height=Math.max(220,Math.min(innerHeight-r.top-4,r.height+ev.clientY-y0))+"px";try{MIR.kc.chart.resize()}catch(x){}};
+      rz.onpointermove=ev=>{w.style.width=Math.max(300,Math.min(innerWidth-r.left-4,r.width+ev.clientX-x0))+"px";w.style.height=Math.max(220,Math.min(innerHeight-r.top-4,r.height+ev.clientY-y0))+"px"};
       rz.onpointerup=()=>{rz.onpointermove=null;mirSave()}});
     w.querySelectorAll("[data-sz]").forEach(b=>b.onclick=()=>{const k=b.dataset.sz,W=innerWidth,H=innerHeight;const S={s:[Math.min(360,W-12),240],m:[Math.min(620,W*.46),Math.min(420,H*.5)],l:[Math.min(W*.72,1100),Math.min(H*.72,700)]}[k];
       const g=Object.assign(MGEO(),{w:S[0],h:S[1],min:false});mirPlace(g);mirSave()});
@@ -767,7 +777,7 @@ function start(){
       try{MIR.kc.pickArea(z=>{if(!MIR)return;mirSetZone(z,false);toast("⬚ Zona del espejo elegida.")})}catch(e){}};
     w.querySelector('[data-a="clean"]').onclick=()=>{SAVE.mirClean=SAVE.mirClean!==true;save();w.classList.toggle("clean",SAVE.mirClean);try{MIR.kc.restyle();MIR.kc.chart.resize()}catch(e){}mirPaintBtns();toast(SAVE.mirClean?"✦ Espejo limpio: sin precio ni hora.":"Espejo con precio y hora.")};
     w.querySelector('[data-a="ghost"]').onclick=()=>{MIR.ghost=!MIR.ghost;mirPaintBtns();mirGhost(true);toast(MIR.ghost?"👻 Fantasma: las velas del espejo se ven encima de tu gráfico, al mismo precio, con lo que pasó después.":"Fantasma apagado.")};
-    if(window.ResizeObserver){const ro=new ResizeObserver(()=>{try{w.classList.toggle("nw",w.offsetWidth<600);w.classList.toggle("xnw",w.offsetWidth<420);MIR&&MIR.kc.chart.resize()}catch(e){}});ro.observe(w);ro.observe(w.querySelector(".mw-c"));MIR.ro=ro}
+    if(window.ResizeObserver){let rq=0;const ro=new ResizeObserver(()=>{if(rq)return;rq=requestAnimationFrame(()=>{rq=0;try{const ww=w.offsetWidth;w.classList.toggle("nw",ww<600);w.classList.toggle("xnw",ww<420);MIR&&MIR.kc.chart.resize()}catch(e){}})});ro.observe(w);ro.observe(w.querySelector(".mw-c"));MIR.ro=ro}
     mirPaintBtns()}
   function mirPaintBtns(){if(!MIR)return;const q=s=>MIR.w.querySelector(s);q('[data-a="ghost"]').classList.toggle("on",MIR.ghost);q('[data-a="clean"]').classList.toggle("on",SAVE.mirClean===true);q('[data-a="zone"]').classList.toggle("on",!!MIR.zone);q('[data-a="zone"]').innerHTML=MIR.zone?"⬚<span> Quitar zona</span>":"⬚<span> Zona</span>"}
   function mirBack(screens){try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange(),n=Math.max(20,r.realTo-r.realFrom);
@@ -810,14 +820,14 @@ function start(){
       if(i0<0)i0=0;if(i1<0)i1=L.length-1;if(i1-i0<3)return;const after=Math.min(40,L.length-1-i1);const C=L.slice(i0,i1+1+after).map(k=>[k.open,k.high,k.low,k.close]);
       const ML=M.kc.chart.getDataList();if(!ML.length)return;const n=i1-i0+1,start=ML.length-n;const key=[i0,i1,ML.length].join("|");if(!force&&key===MIR.gKey)return;MIR.gKey=key;
       M.kc.setGuest({g:[{name:"eagGhost",points:[{timestamp:ML[Math.max(0,start)].timestamp,value:ML[ML.length-1].close}],extendData:{c:C,i0:start,n}}]},"mirG")}catch(e){}}
-  function mirTick(){if(!MIR)return;const M=mirMain();let ns,nt,ps,pt;try{ns=M.kc.getSymbol().ticker;nt=M.kc.getPeriod().text;ps=MIR.kc.getSymbol().ticker;pt=MIR.kc.getPeriod().text}catch(e){return}
+  function mirTick(){if(!MIR||document.hidden)return;const M=mirMain();let ns,nt,ps,pt;try{ns=M.kc.getSymbol().ticker;nt=M.kc.getPeriod().text;ps=MIR.kc.getSymbol().ticker;pt=MIR.kc.getPeriod().text}catch(e){return}
     if(ns!==MIR.sym){MIR.sym=ns;MIR.tf=nt;MIR.ptf=nt;MIR.ownTf=false;MIR.zone=null;MIR.lv=null;try{MIR.kc.setSymbol(findInfo(ns),perFind(nt));MIR.kc.setGuest({},"mirZ")}catch(e){}mirPaintBtns();setTimeout(()=>mirBack(3),1100);return}
     if(nt!==MIR.tf){MIR.tf=nt;if(!MIR.ownTf){try{MIR.kc.setPeriod(perFind(nt))}catch(e){}}return}
     /* la temporalidad del espejo cambió (sola o porque la cambiaste dentro): vuelve a mostrar la zona marcada */
     if(pt!==MIR.ptf){MIR.ptf=pt;if(pt!==MIR.tf)MIR.ownTf=true;else MIR.ownTf=false;const z=MIR.zone;if(z)setTimeout(()=>{if(MIR&&MIR.zone===z)mirSetZone(z,true)},900);else setTimeout(()=>mirBack(3),1100);return}
     try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange();const a=L[Math.max(0,Math.floor(r.realFrom))],b=L[Math.min(L.length-1,Math.ceil(r.realTo)-1)];
       const f=t=>new Date(t).toLocaleDateString("es-CO",{day:"numeric",month:"short"})+(/[mH]$/.test(pt)?" "+new Date(t).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):"");
-      const sp=MIR.w.querySelector("[data-rng]");if(sp&&a&&b)sp.textContent=`Pasado · ${f(a.timestamp)} – ${f(b.timestamp)}${MIR.ownTf?" · "+pt:""}`}catch(e){}
+      const sp=MIR.w.querySelector("[data-rng]");if(sp&&a&&b&&MIR.rk!==a.timestamp+"|"+b.timestamp+pt&&(MIR.rk=a.timestamp+"|"+b.timestamp+pt))sp.textContent=`Pasado · ${f(a.timestamp)} – ${f(b.timestamp)}${MIR.ownTf?" · "+pt:""}`}catch(e){}
     mirGhost(false)}
   window.__eagMirror={on:()=>{if(!MIR)mirOn(null)},off:mirOff,toggle:()=>mirStart(),start:()=>mirStart(),state:()=>MIR&&{sym:MIR.sym,tf:MIR.tf,own:MIR.ownTf,zone:!!MIR.zone,ghost:MIR.ghost,lv:MIR.lv,tch:MIR.tch.length},kc:()=>MIR&&MIR.kc,_last:()=>mirLast(),_hov:v=>{if(MIR)MIR.hov=v}};
   /* diseños: solo se ve el que estás usando (y Multi-TF); al tocarlo se despliegan los demás */

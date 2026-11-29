@@ -40,5 +40,5 @@ function paint(){if(!X)return;X.panes().forEach(p=>{let per,tk;try{per=p.kc.getP
         ${A.last!=null?`<span>Último spike</span><b>${M.up?"+":"−"}${A.last.toFixed(2)} pts</b>`:""}</div>
       <div class="spk-w">Estadística, no predicción: cada tick tiene la misma probabilidad de spike, sin importar cuántos van. Mueve el gráfico hacia atrás para cargar más ticks.</div>`}
   if(p.__spkH!==h){p.__spkH=h;b.innerHTML=h}})}
-window.EAGSpikes={init(ctx){X=ctx;window.__spkPaint=paint;setInterval(paint,700);paint()},paint};
+window.EAGSpikes={init(ctx){X=ctx;window.__spkPaint=paint;setInterval(()=>{if(!document.hidden)paint()},700);paint()},paint};
 })();

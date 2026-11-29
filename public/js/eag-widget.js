@@ -709,7 +709,9 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     bulk=true;try{chart.clearData()}catch(e){}bulk=false;applyDec();
     paintBar();
     const to=Date.now(),from=to-msOf(per)*990;
-    let list=await o.datafeed.getHistoryKLineData(sym,per,from,to);
+    /* semilla: si otro gráfico ya tiene estas velas (el espejo usa las del gráfico grande), se muestran al instante sin esperar la red */
+    let list=null;if(o.seed){try{const sd=o.seed(sym,per);if(sd&&sd.length>5)list=sd.map(k=>Object.assign({},k))}catch(e){}o.seed=null}
+    if(!list)list=await o.datafeed.getHistoryKLineData(sym,per,from,to);
     if(g!==gen)return;
     const seen=new Set();list=list.filter(k=>!seen.has(k.timestamp)&&seen.add(k.timestamp)).sort((x,y)=>x.timestamp-y.timestamp);
     XF=xfNow();RAW=list.slice();
@@ -770,7 +772,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     clkEl.textContent=`${two(bog.getUTCHours())}:${two(bog.getUTCMinutes())}:${two(bog.getUTCSeconds())} (UTC-5)`;
     const L=chart.getDataList(),last=L[L.length-1];if(last&&(isTk()||XF==="renko")){cdEl.textContent=isTk()?"Ticks en vivo":"Renko · ladrillo "+RBOX;cdEl.classList.remove("soon")}else if(last){const left=Math.max(0,last.timestamp+msOf(per)-now),s2=Math.floor(left/1000),h=Math.floor(s2/3600),m=Math.floor(s2%3600/60);
       cdEl.textContent=`Cierra en ${h?h+":"+two(m):m}:${two(s2%60)}`;cdEl.classList.toggle("soon",left<10000)}};
-  const clkT=setInterval(tick,1000);tick();
+  const clkT=setInterval(()=>{if(!document.hidden)tick()},1000);tick();
   /* cuenta regresiva del cierre de vela. Dos modos (Configuración → Gráfico):
      "vela"  → como MT5: al lado de la última vela, FUERA de la regla, con el nombre del mercado y debajo el reloj
      "regla" → debajo de la etiqueta del precio actual, dentro de la regla (como TradingView)
@@ -807,7 +809,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
       const w=cdc.offsetWidth,hh=cdc.offsetHeight,maxX=mn.left+mn.width-w-6;
       let top=pt.y+6;if(top+hh>mn.top+mn.height-4)top=pt.y-6-hh;
       cdc.style.transform=`translate(${Math.round(Math.max(mn.left+4,Math.min(x,maxX)))}px,${Math.round(top)}px)`}catch(e){cdl.hidden=true;cdc.hidden=true}}
-  const cdlT=setInterval(()=>{if(!root.isConnected)return clearInterval(cdlT);placeCdl()},500);
+  const cdlT=setInterval(()=>{if(!root.isConnected)return clearInterval(cdlT);if(!document.hidden&&root.offsetParent)placeCdl()},500);
   try{chart.subscribeAction("onScroll",placeCdl);chart.subscribeAction("onZoom",placeCdl)}catch(e){}
   /* el reloj de cierre sigue al precio cuadro a cuadro mientras mueves o estiras la escala (antes se actualizaba cada medio segundo y "saltaba") */
   let cdUntil=0,cdLoop=false;
@@ -1798,7 +1800,8 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   ind.main.forEach(n=>addInd(n,"main",true));const subs=Object.keys(ind.sub);ind.sub={};subs.forEach(n=>addInd(n,"sub",true));
   loadData();
 
-  return{pickArea:(cb,noZoom)=>zoomTool(true,cb,noZoom),picking:()=>!!(zoomOn&&pickCb),cancelPick:()=>zoomTool(false),
+  return{rawData:()=>RAW.slice(),
+    pickArea:(cb,noZoom)=>zoomTool(true,cb,noZoom),picking:()=>!!(zoomOn&&pickCb),cancelPick:()=>zoomTool(false),
     /* muestra exactamente ese tramo de tiempo (si es más viejo que lo cargado, trae el historial) */
     fitRange:async(t0,t1)=>{try{let L=chart.getDataList();if(!L.length||t0<L[0].timestamp)await loadData(t0);await new Promise(r=>setTimeout(r,90));L=chart.getDataList();
       let i0=L.findIndex(k=>k.timestamp>=t0),i1=L.findIndex(k=>k.timestamp>=t1);if(i0<0)return false;if(i1<0)i1=L.length-1;const n=Math.max(6,i1-i0+1),W=chartEl.clientWidth-(typeof axW==="number"?axW:60);

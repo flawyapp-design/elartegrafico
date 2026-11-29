@@ -29,7 +29,7 @@ function buildBar(){bar=document.createElement("nav");bar.className="m5bar";bar.
     .map(([k,ic,t])=>`<button data-m="${k}" class="${k==="chart"?"on":""}">${svg(ic)}<span>${t}</span><b class="m5n" hidden></b></button>`).join("");
   document.getElementById("appw").appendChild(bar);
   bar.querySelectorAll("[data-m]").forEach(b=>b.onclick=e=>{e.stopPropagation();go(b.dataset.m)});
-  setInterval(badges,1500);badges()}
+  setInterval(()=>{if(!document.hidden)badges()},1500);badges()}
 function setOn(k){bar&&bar.querySelectorAll("[data-m]").forEach(b=>b.classList.toggle("on",b.dataset.m===k))}
 const trOpen=()=>{try{return!!(window.EAGTrade&&window.EAGTrade.isOpen&&window.EAGTrade.isOpen())}catch(e){return false}};
 const chOpen=()=>{try{return!!(window.EAGSocial&&window.EAGSocial.isOpen&&window.EAGSocial.isOpen())}catch(e){return false}};
