@@ -13,8 +13,29 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 /* ---------- voz que responde ---------- */
 let voice=null;function pickVoice(){const V=speechSynthesis.getVoices()||[];voice=V.find(v=>/es[-_](CO|MX|US|419)/i.test(v.lang)&&/natural|neural|google|paulina|sabina|dalia|salome/i.test(v.name))||V.find(v=>/^es/i.test(v.lang))||null}
 try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
-function say(t){if(!cfg().voz||!t||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.replace(/[*_#`]/g,""));u.lang=voice?voice.lang:"es-CO";if(voice)u.voice=voice;u.rate=cfg().rate||1.05;u.volume=Math.max(0,Math.min(1,cfg().vol!=null?+cfg().vol:1));
-  u.onstart=()=>{talking=true;btn&&btn.classList.add("talk");paintBtn()};u.onend=u.onerror=()=>{talking=false;btn&&btn.classList.remove("talk");paintBtn()};speechSynthesis.speak(u)}catch(e){}}
+/* sonidos cortos tipo Alexa: "te escucho" (sube) y "listo" (baja) */
+let AC=null;function chime(up){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();const v=.12*Math.max(.2,cfg().vol!=null?+cfg().vol:1),t0=AC.currentTime;
+  (up?[660,990]:[880,560]).forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain();o.type="sine";o.frequency.value=f;o.connect(g);g.connect(AC.destination);const a=t0+i*.09;g.gain.setValueAtTime(0,a);g.gain.linearRampToValueAtTime(v,a+.015);g.gain.exponentialRampToValueAtTime(.0005,a+.16);o.start(a);o.stop(a+.18)})}catch(e){}}
+/* interrumpirlo mientras habla (como Alexa): si le hablas, se calla y te escucha */
+const STOP=/^\s*(?:arte[\s,]*)?(?:para|pare|basta|silencio|c[aá]llate|calla|ya|ya ya|stop|espera|alto|ok ya)\b/i;
+const norm=t=>(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9ñ\s]/g," ");
+let barge=null,sayText="";
+function bargeStop(){if(barge){const b=barge;barge=null;b.onend=null;b.onresult=null;try{b.abort()}catch(e){}}}
+function bargeStart(){if(!SR||barge||listening||!(convo||cfg().oye))return;stopWake();let b;try{b=new SR()}catch(e){return}barge=b;b.lang="es-CO";b.continuous=true;b.interimResults=true;
+  const W=x=>x.length>2||/\d/.test(x),mine=new Set(norm(sayText).split(/\s+/).filter(W));let cap=false,fin="",sil=null;
+  const done=()=>{clearTimeout(sil);bargeStop();const q=fin.trim();live("");if(q&&!STOP.test(q))ask(q,true);else if(convo)convoNext();else startWake()};
+  b.onresult=e=>{let t="",ff="";for(let i=0;i<e.results.length;i++){const x=e.results[i][0].transcript;t+=x+" ";if(e.results[i].isFinal)ff+=x+" "}
+    if(!cap){const raw=t.trim(),w=norm(raw).split(/\s+/).filter(W),nuevas=w.filter(x=>!mine.has(x)).length,wk=raw.toLowerCase().match(WAKE);
+      /* lo que oye de su propia voz no cuenta: solo palabras que él no está diciendo */
+      if(!(wk||STOP.test(raw)||(convo&&(nuevas>=2||(nuevas>=1&&nuevas/w.length>=.5)))))return;
+      cap=true;try{speechSynthesis.cancel()}catch(x){}talking=false;btn&&btn.classList.remove("talk");listening=true;paintBtn();chime(true);
+      b.__base=wk?(e.results.length):0;b.__wk=wk?((wk[1]||wk[2]||"").trim()):""}
+    let tt="";for(let i=b.__base||0;i<e.results.length;i++)tt+=e.results[i][0].transcript+" ";fin=(b.__wk?b.__wk+" ":"")+tt;live(fin.trim());
+    clearTimeout(sil);sil=setTimeout(()=>{listening=false;done()},STOP.test(fin)&&fin.trim().split(/\s+/).length<3?500:1600)};
+  b.onend=()=>{if(barge!==b)return;barge=null;if(cap){listening=false;done()}else if(talking)setTimeout(bargeStart,100)};b.onerror=()=>{};try{b.start()}catch(e){barge=null}}
+function say(t){if(!cfg().voz||!t||!window.speechSynthesis)return;try{speechSynthesis.cancel();sayText=t;const u=new SpeechSynthesisUtterance(t.replace(/[*_#`]/g,""));u.lang=voice?voice.lang:"es-CO";if(voice)u.voice=voice;u.rate=cfg().rate||1.05;u.volume=Math.max(0,Math.min(1,cfg().vol!=null?+cfg().vol:1));
+  u.onstart=()=>{talking=true;btn&&btn.classList.add("talk");paintBtn();bargeStart()};
+  u.onend=u.onerror=()=>{const cut=!talking;talking=false;btn&&btn.classList.remove("talk");paintBtn();if(barge&&!listening){bargeStop();if(!convo)setTimeout(startWake,300)}};speechSynthesis.speak(u)}catch(e){}}
 
 /* ---------- escuchar ---------- */
 function listen(silent){silent=silent===true;if(!SR){X.toast("Tu navegador no deja usar el micrófono para dictar. Escríbeme en el cuadro del asistente.");open();return}
@@ -25,13 +46,13 @@ function listen(silent){silent=silent===true;if(!SR){X.toast("Tu navegador no de
   rec.onresult=e=>{any=true;let t="";for(let i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal){const R=e.results[i],pre=fin;fin+=R[0].transcript+" ";for(let j=1;j<Math.min(R.length,3);j++)alts.push((pre+R[j].transcript).trim())}}live(fin+t);arm(1600)};
   rec.onerror=e=>{if(e.error==="not-allowed"&&convo){convo=false;btn&&btn.classList.remove("convo")}if(e.error==="not-allowed")X.toast("Permite el micrófono para hablarle a Arte (candado de la barra de direcciones).")};
   rec.onend=()=>{clearTimeout(sil);listening=false;paintBtn();live("");const q=fin.trim();if(q)ask(q,silent,alts);else if(convo)convoNext();else startWake()};
-  try{speechSynthesis.cancel()}catch(e){}listening=true;paintBtn();if(!silent)open();else bubble("Te escucho…");try{rec.start()}catch(e){listening=false;paintBtn()}}
+  try{speechSynthesis.cancel()}catch(e){}bargeStop();listening=true;paintBtn();if(!silent)open();else{bubble("Te escucho…");chime(true)}try{rec.start()}catch(e){listening=false;paintBtn()}}
 /* "Oye Arte": escucha continua en segundo plano que solo reacciona a la palabra clave */
 /* acepta cómo suele entenderlo el reconocedor cuando hablas normal: "oye arte", "oyarte", "hoy arte", "olle arte", "hey arte", "o arte"… */
 const WAKE=/(?:^|\s)(?:oye|oie|olle|oyes|hoy|oy|hey|ey|hei|hola|o|ok|okay)\s*,?\s*(?:arte|harte|arté|arthe|artes)\b[\s,.:¡!¿?]*(.*)|(?:^|\s)(?:oyarte|oiarte|ollarte|heyarte)\b[\s,.:¡!¿?]*(.*)/i;
 let woke=false,wokeT=null,wokeQ="";
 function wakeHit(q,al){clearTimeout(wokeT);woke=false;stopWake();q=(q||"").trim();if(q.length>2)ask(q,true,al);else{say("Dime");setTimeout(()=>listen(true),600)}}
-function startWake(){if(!SR||!cfg().oye||wake||listening||convo||document.hidden)return;try{wake=new SR();wake.lang="es-CO";wake.continuous=true;wake.interimResults=true;wake.maxAlternatives=5;
+function startWake(){if(!SR||!cfg().oye||wake||listening||convo||barge||talking||document.hidden)return;try{wake=new SR();wake.lang="es-CO";wake.continuous=true;wake.interimResults=true;wake.maxAlternatives=5;
   wake.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];let m=null;for(let j=0;j<r.length&&!m;j++)m=(r[j].transcript||"").toLowerCase().match(WAKE);if(!m)continue;
     const q=(m[1]||m[2]||"").trim();
     if(r.isFinal){const al=[];for(let j=0;j<r.length;j++){const mm=(r[j].transcript||"").toLowerCase().match(WAKE);const qq=mm&&(mm[1]||mm[2]||"").trim();if(qq&&qq!==q.toLowerCase()&&!al.includes(qq))al.push(qq)}wakeHit(q,al.slice(0,3));return}
@@ -75,6 +96,7 @@ function context(deep){const P=X.active(),k=P&&P.kc;if(!k)return"";let s="";try{
   try{const D=drawList(k);if(D.length){s+="Dibujos en el gráfico (id: tipo · precios · velas atrás desde→hasta, 0 = vela actual, negativo = futuro · color · en pantalla). Para cambiarlos usa editar_dibujo:\n"+D.map(d=>`${d.id}: ${d.tipo}${d.texto?" «"+d.texto+"»":""} · ${d.box?`${f(d.abajo)}–${f(d.arriba)}`:d.precios.map(f).join(", ")} · ${d.desde}→${d.hasta} · ${d.color||""}${d.vis?"":" · oculto"}${d.enPantalla?" · en pantalla":""}`).join("\n")+"\n"}}catch(e){}
   try{const G=window.EAGGaps&&window.EAGGaps._last()[sy.ticker];if(G&&G.length)s+="Gaps pendientes: "+G.slice(0,10).map(g=>`${g.tf} ${f(g.lo)}–${f(g.hi)}`).join("; ")+"\n"}catch(e){}
   s+=`Espejo ${window.__eagMirror&&window.__eagMirror.state()?"abierto":"cerrado"}.\n`}catch(e){}
+  if(cfg().voz)s+="Tu respuesta se lee en voz alta: como Alexa, contesta en 1 o 2 frases cortas, directo al grano; si él pide detalle, ahí sí te extiendes.\n";
   if(convo)s+="Modo conversación activo: él te habla por voz de corrido; responde corto, natural y hablado (sin listas ni símbolos).\n";
   try{const C=cfg();s+=`Tu voz: volumen ${Math.round((C.vol!=null?C.vol:1)*100)}%, velocidad ${(C.rate||1.05).toFixed(2)}${C.voz?"":", en silencio"}.\n`}catch(e){}
   try{const A=cfg().alias||{};const k2=Object.keys(A);if(k2.length)s+="Alias aprendidos (dice → significa): "+k2.map(x=>x+" → "+A[x]).join("; ")+"\n"}catch(e){}
@@ -154,7 +176,7 @@ async function call(messages,deep){const token=await X.token();const r=await fet
 /* modo conversación: después de cada respuesta vuelve a escucharte solo, hasta que le digas que terminaron */
 const CONVO_ON=/modo\s+(?:de\s+)?conversaci[oó]n|conversemos|hablemos un rato|vamos a conversar/i;
 const CONVO_OFF=/(?:listo|bueno|gracias|ya|ok)?[\s,]*arte[\s,]*(?:ya\s+)?(?:terminamos|termina|terminemos|chao|adi[oó]s|hasta luego|pausa|para ya|eso es todo)|^\s*(?:ya\s+)?terminamos\b|^\s*eso es todo\b|sal(?:ir|te)? del modo conversaci|(?:quita|apaga|desactiva)(?:r)? (?:el )?modo conversaci/i;
-function convoNext(){if(!convo)return;const go=()=>{if(!convo||listening||busy)return;try{if(speechSynthesis.speaking){setTimeout(go,250);return}}catch(e){}listen(true)};setTimeout(go,350)}
+function convoNext(){if(!convo)return;const go=()=>{if(!convo||listening||busy)return;if(barge){setTimeout(go,250);return}try{if(speechSynthesis.speaking){setTimeout(go,250);return}}catch(e){}listen(true)};setTimeout(go,350)}
 function setConvo(on){convo=!!on;btn&&btn.classList.toggle("convo",convo);if(pan){const b=pan.querySelector('[data-a="convo"]');b&&b.classList.toggle("on",convo)}paintBtn();
   if(convo){stopWake();bubble("💬 Modo conversación: te escucho después de cada respuesta. Di \"Listo Arte, terminamos\" para pausar.",6000);say("Modo conversación activado. Te escucho.");convoNext()}
   else{try{rec&&listening&&rec.abort()}catch(e){}bubble("Conversación en pausa. Di \"Oye Arte\" cuando me necesites.",4500);say("Listo, quedo en pausa.");setTimeout(startWake,1500)}}
