@@ -13,6 +13,40 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 /* ---------- voz que responde ---------- */
 let voice=null;function pickVoice(){const V=speechSynthesis.getVoices()||[];voice=V.find(v=>/es[-_](CO|MX|US|419)/i.test(v.lang)&&/natural|neural|google|paulina|sabina|dalia|salome/i.test(v.name))||V.find(v=>/^es/i.test(v.lang))||null}
 try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
+/* ---------- GPT para oír y hablar, con respaldo automático en el dictado y la voz de Google (navegador) ---------- */
+const OAI={ok:false,off:0,warned:false};
+const gptOn=()=>OAI.ok&&Date.now()>OAI.off;
+function gptFail(j){if(j&&j.sinCreditos){OAI.off=Date.now()+30*60e3;if(!OAI.warned){OAI.warned=true;X.toast("GPT sin créditos: por ahora uso el dictado y la voz de Google.")}}}
+/* graba siempre los últimos ~20 s del micrófono (solo en este navegador) para mandar a GPT únicamente lo que dijiste tras "Oye Arte" */
+const MIC={st:null,ac:null,ring:[],rate:48000,on:false,
+  async start(){if(this.on||!navigator.mediaDevices)return;this.on=true;try{
+      this.st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+      this.ac=new (window.AudioContext||window.webkitAudioContext)();this.rate=this.ac.sampleRate;const src=this.ac.createMediaStreamSource(this.st),pr=this.ac.createScriptProcessor(4096,1,1);
+      pr.onaudioprocess=e=>{const d=new Float32Array(e.inputBuffer.getChannelData(0));this.ring.push({t:performance.now(),d});const lim=performance.now()-20000;while(this.ring.length&&this.ring[0].t<lim)this.ring.shift()};
+      src.connect(pr);const g=this.ac.createGain();g.gain.value=0;pr.connect(g);g.connect(this.ac.destination);this.pr=pr}catch(e){this.on=false}},
+  stop(){if(!this.on)return;this.on=false;try{this.st.getTracks().forEach(t=>t.stop())}catch(e){}try{this.ac.close()}catch(e){}this.ring=[];this.st=null;this.ac=null},
+  /* audio entre t0 y ahora, en WAV 16 kHz (base64) */
+  wav(t0){const ch=this.ring.filter(c=>c.t>=t0);if(!ch.length)return null;let n=0;ch.forEach(c=>n+=c.d.length);if(n<this.rate*.35)return null;const all=new Float32Array(n);let o=0;ch.forEach(c=>{all.set(c.d,o);o+=c.d.length});
+    const R=16000,ratio=this.rate/R,m=Math.floor(n/ratio),pcm=new Int16Array(m);for(let i=0;i<m;i++){const a=Math.floor(i*ratio),b=Math.min(n,Math.floor((i+1)*ratio));let sum=0;for(let j=a;j<b;j++)sum+=all[j];const v=Math.max(-1,Math.min(1,sum/Math.max(1,b-a)));pcm[i]=v<0?v*32768:v*32767}
+    const buf=new ArrayBuffer(44+pcm.length*2),dv=new DataView(buf),W=(p,s)=>{for(let i=0;i<s.length;i++)dv.setUint8(p+i,s.charCodeAt(i))};
+    W(0,"RIFF");dv.setUint32(4,36+pcm.length*2,true);W(8,"WAVE");W(12,"fmt ");dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);dv.setUint32(24,R,true);dv.setUint32(28,R*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);W(36,"data");dv.setUint32(40,pcm.length*2,true);
+    new Int16Array(buf,44).set(pcm);let bin="";const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=32768)bin+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(bin)}};
+const micNeeded=()=>cfg().oido!=="google"&&OAI.ok&&(cfg().oye||convo||listening);
+function micSync(){if(micNeeded())MIC.start();else if(!listening&&!convo&&!cfg().oye)MIC.stop()}
+async function api(body,ms){const token=await X.token();const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),ms||8000);
+  try{const r=await fetch("/api/asistente",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(Object.assign({token},body)),signal:ctl.signal});const j=await r.json().catch(()=>({}));return r.ok?j:Object.assign({fail:true},j)}
+  catch(e){return{fail:true}}finally{clearTimeout(to)}}
+/* lo que dijiste desde t0: GPT si se puede; si no, lo que entendió Google */
+let hearing=false;
+async function hear(t0,gq,alts,silent,wake){const C=cfg();let q=(gq||"").trim();
+  if(gptOn()&&C.oido!=="google"&&MIC.on){const a=MIC.wav(t0);if(a){hearing=true;paintBtn();const j=await api({action:"oir",audio:a,mime:"audio/wav"},7000);hearing=false;
+      if(!j.fail&&j.text){let t=j.text.trim();if(wake){const m=t.toLowerCase().match(WAKE);if(m)t=t.slice(t.length-(m[1]||m[2]||"").length).trim()}if(t.replace(/[\s.,!¿?¡]/g,"").length>1){if(q&&norm(q)!==norm(t))alts=[q].concat(alts||[]);q=t}}
+      else gptFail(j)}}
+  q=q.replace(/^[\s,.:¡!¿?]+/,"").trim();
+  if(q.length>1)ask(q,silent,alts);else if(convo)convoNext();else if(wake){say("Dime");setTimeout(()=>listen(true),600)}else startWake()}
+
+function paintSet(){if(!pan)return;pan.querySelectorAll(".ar-g").forEach(l=>l.hidden=!OAI.ok);const v=pan.querySelector('[data-c="vozGpt"]');v&&(v.hidden=cfg().vozTipo==="google")}
+
 /* sonidos cortos tipo Alexa: "te escucho" (sube) y "listo" (baja) */
 let AC=null;function chime(up){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();const v=.12*Math.max(.2,cfg().vol!=null?+cfg().vol:1),t0=AC.currentTime;
   (up?[660,990]:[880,560]).forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain();o.type="sine";o.frequency.value=f;o.connect(g);g.connect(AC.destination);const a=t0+i*.09;g.gain.setValueAtTime(0,a);g.gain.linearRampToValueAtTime(v,a+.015);g.gain.exponentialRampToValueAtTime(.0005,a+.16);o.start(a);o.stop(a+.18)})}catch(e){}}
@@ -22,20 +56,30 @@ const norm=t=>(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,
 let barge=null,sayText="";
 function bargeStop(){if(barge){const b=barge;barge=null;b.onend=null;b.onresult=null;try{b.abort()}catch(e){}}}
 function bargeStart(){if(!SR||barge||listening||!(convo||cfg().oye))return;stopWake();let b;try{b=new SR()}catch(e){return}barge=b;b.lang="es-CO";b.continuous=true;b.interimResults=true;
-  const W=x=>x.length>2||/\d/.test(x),mine=new Set(norm(sayText).split(/\s+/).filter(W));let cap=false,fin="",sil=null;
-  const done=()=>{clearTimeout(sil);bargeStop();const q=fin.trim();live("");if(q&&!STOP.test(q))ask(q,true);else if(convo)convoNext();else startWake()};
+  const W=x=>x.length>2||/\d/.test(x),mine=new Set(norm(sayText).split(/\s+/).filter(W));let cap=false,fin="",sil=null,capAt=0;
+  const done=()=>{clearTimeout(sil);bargeStop();const q=fin.trim();live("");if(q&&!STOP.test(q))hear(capAt-900,q,[],true,!!b.__wk);else if(convo)convoNext();else startWake()};
   b.onresult=e=>{let t="",ff="";for(let i=0;i<e.results.length;i++){const x=e.results[i][0].transcript;t+=x+" ";if(e.results[i].isFinal)ff+=x+" "}
     if(!cap){const raw=t.trim(),w=norm(raw).split(/\s+/).filter(W),nuevas=w.filter(x=>!mine.has(x)).length,wk=raw.toLowerCase().match(WAKE);
       /* lo que oye de su propia voz no cuenta: solo palabras que él no está diciendo */
       if(!(wk||STOP.test(raw)||(convo&&(nuevas>=2||(nuevas>=1&&nuevas/w.length>=.5)))))return;
-      cap=true;try{speechSynthesis.cancel()}catch(x){}talking=false;btn&&btn.classList.remove("talk");listening=true;paintBtn();chime(true);
+      cap=true;capAt=performance.now();listening=true;stopSpeak();talking=false;btn&&btn.classList.remove("talk");listening=true;paintBtn();chime(true);
       b.__base=wk?(e.results.length):0;b.__wk=wk?((wk[1]||wk[2]||"").trim()):""}
     let tt="";for(let i=b.__base||0;i<e.results.length;i++)tt+=e.results[i][0].transcript+" ";fin=(b.__wk?b.__wk+" ":"")+tt;live(fin.trim());
     clearTimeout(sil);sil=setTimeout(()=>{listening=false;done()},STOP.test(fin)&&fin.trim().split(/\s+/).length<3?500:1600)};
   b.onend=()=>{if(barge!==b)return;barge=null;if(cap){listening=false;done()}else if(talking)setTimeout(bargeStart,100)};b.onerror=()=>{};try{b.start()}catch(e){barge=null}}
-function say(t){if(!cfg().voz||!t||!window.speechSynthesis)return;try{speechSynthesis.cancel();sayText=t;const u=new SpeechSynthesisUtterance(t.replace(/[*_#`]/g,""));u.lang=voice?voice.lang:"es-CO";if(voice)u.voice=voice;u.rate=cfg().rate||1.05;u.volume=Math.max(0,Math.min(1,cfg().vol!=null?+cfg().vol:1));
-  u.onstart=()=>{talking=true;btn&&btn.classList.add("talk");paintBtn();bargeStart()};
-  u.onend=u.onerror=()=>{const cut=!talking;talking=false;btn&&btn.classList.remove("talk");paintBtn();if(barge&&!listening){bargeStop();if(!convo)setTimeout(startWake,300)}};speechSynthesis.speak(u)}catch(e){}}
+let AUD=null,sayN=0;
+function stopSpeak(){sayN++;try{speechSynthesis.cancel()}catch(e){}if(AUD){const a=AUD;AUD=null;try{a.pause()}catch(e){}a.onended&&a.onended()}else if(talking&&!(window.speechSynthesis&&speechSynthesis.speaking)){talking=false;btn&&btn.classList.remove("talk");paintBtn()}}
+const isSpeaking=()=>{try{if(speechSynthesis.speaking)return true}catch(e){}return!!AUD};
+function talkOn(){talking=true;btn&&btn.classList.add("talk");paintBtn();bargeStart()}
+function talkOff(){talking=false;btn&&btn.classList.remove("talk");paintBtn();if(barge&&!listening){bargeStop();if(!convo)setTimeout(startWake,300)}}
+async function say(t){if(!cfg().voz||!t)return;stopSpeak();const n=sayN;sayText=t;const C=cfg(),txt=t.replace(/[*_#`]/g,"");
+  if(gptOn()&&C.vozTipo!=="google"){talking=true;paintBtn();const j=await api({action:"hablar",texto:txt,voz:C.vozGpt||"coral"},9000);if(n!==sayN)return;talking=false;
+    if(!j.fail&&j.audio){try{const a=new Audio("data:"+(j.mime||"audio/mpeg")+";base64,"+j.audio);a.volume=Math.max(0,Math.min(1,C.vol!=null?+C.vol:1));a.playbackRate=Math.max(.7,Math.min(1.6,(C.rate||1.05)/1.05));
+        AUD=a;a.onplay=talkOn;a.onended=a.onerror=()=>{if(AUD===a)AUD=null;a.onended=a.onerror=null;talkOff()};await a.play();return}catch(e){AUD=null;talking=false}}
+    else gptFail(j)}
+  sayBrowser(txt)}
+function sayBrowser(t){if(!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=voice?voice.lang:"es-CO";if(voice)u.voice=voice;u.rate=cfg().rate||1.05;u.volume=Math.max(0,Math.min(1,cfg().vol!=null?+cfg().vol:1));
+  u.onstart=talkOn;u.onend=u.onerror=talkOff;speechSynthesis.speak(u)}catch(e){}}
 
 /* ---------- escuchar ---------- */
 function listen(silent){silent=silent===true;if(!SR){X.toast("Tu navegador no deja usar el micrófono para dictar. Escríbeme en el cuadro del asistente.");open();return}
@@ -45,19 +89,19 @@ function listen(silent){silent=silent===true;if(!SR){X.toast("Tu navegador no de
   const arm=ms=>{clearTimeout(sil);sil=setTimeout(()=>{try{rec.stop()}catch(x){}},ms)};arm(7000);
   rec.onresult=e=>{any=true;let t="";for(let i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal){const R=e.results[i],pre=fin;fin+=R[0].transcript+" ";for(let j=1;j<Math.min(R.length,3);j++)alts.push((pre+R[j].transcript).trim())}}live(fin+t);arm(1600)};
   rec.onerror=e=>{if(e.error==="not-allowed"&&convo){convo=false;btn&&btn.classList.remove("convo")}if(e.error==="not-allowed")X.toast("Permite el micrófono para hablarle a Arte (candado de la barra de direcciones).")};
-  rec.onend=()=>{clearTimeout(sil);listening=false;paintBtn();live("");const q=fin.trim();if(q)ask(q,silent,alts);else if(convo)convoNext();else startWake()};
-  try{speechSynthesis.cancel()}catch(e){}bargeStop();listening=true;paintBtn();if(!silent)open();else{bubble("Te escucho…");chime(true)}try{rec.start()}catch(e){listening=false;paintBtn()}}
+  rec.onend=()=>{clearTimeout(sil);listening=false;paintBtn();live("");const q=fin.trim();if(q)hear(t0,q,alts,silent,false);else if(convo)convoNext();else startWake()};
+  stopSpeak();bargeStop();listening=true;micSync();const t0=performance.now()-250;paintBtn();if(!silent)open();else{bubble("Te escucho…");chime(true)}try{rec.start()}catch(e){listening=false;paintBtn()}}
 /* "Oye Arte": escucha continua en segundo plano que solo reacciona a la palabra clave */
 /* acepta cómo suele entenderlo el reconocedor cuando hablas normal: "oye arte", "oyarte", "hoy arte", "olle arte", "hey arte", "o arte"… */
 const WAKE=/(?:^|\s)(?:oye|oie|olle|oyes|hoy|oy|hey|ey|hei|hola|o|ok|okay)\s*,?\s*(?:arte|harte|arté|arthe|artes)\b[\s,.:¡!¿?]*(.*)|(?:^|\s)(?:oyarte|oiarte|ollarte|heyarte)\b[\s,.:¡!¿?]*(.*)/i;
-let woke=false,wokeT=null,wokeQ="";
-function wakeHit(q,al){clearTimeout(wokeT);woke=false;stopWake();q=(q||"").trim();if(q.length>2)ask(q,true,al);else{say("Dime");setTimeout(()=>listen(true),600)}}
+let woke=false,wokeT=null,wokeQ="",wokeAt=0,heardAt=0;
+function wakeHit(q,al){clearTimeout(wokeT);const t0=(wokeAt||performance.now()-3500)-1200;woke=false;wokeAt=0;stopWake();q=(q||"").trim();if(q.length>2)hear(t0,q,al||[],true,true);else{say("Dime");setTimeout(()=>listen(true),600)}}
 function startWake(){if(!SR||!cfg().oye||wake||listening||convo||barge||talking||document.hidden)return;try{wake=new SR();wake.lang="es-CO";wake.continuous=true;wake.interimResults=true;wake.maxAlternatives=5;
-  wake.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];let m=null;for(let j=0;j<r.length&&!m;j++)m=(r[j].transcript||"").toLowerCase().match(WAKE);if(!m)continue;
+  const seen={};wake.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(!(i in seen))seen[i]=performance.now();heardAt=seen[i];let m=null;for(let j=0;j<r.length&&!m;j++)m=(r[j].transcript||"").toLowerCase().match(WAKE);if(!m)continue;
     const q=(m[1]||m[2]||"").trim();
-    if(r.isFinal){const al=[];for(let j=0;j<r.length;j++){const mm=(r[j].transcript||"").toLowerCase().match(WAKE);const qq=mm&&(mm[1]||mm[2]||"").trim();if(qq&&qq!==q.toLowerCase()&&!al.includes(qq))al.push(qq)}wakeHit(q,al.slice(0,3));return}
+    if(r.isFinal){if(!woke)wokeAt=seen[i];const al=[];for(let j=0;j<r.length;j++){const mm=(r[j].transcript||"").toLowerCase().match(WAKE);const qq=mm&&(mm[1]||mm[2]||"").trim();if(qq&&qq!==q.toLowerCase()&&!al.includes(qq))al.push(qq)}wakeHit(q,al.slice(0,3));return}
     /* lo oyó a medias: se ilumina ya y espera un momento a que termines la frase */
-    wokeQ=q;if(!woke){woke=true;paintBtn()}clearTimeout(wokeT);wokeT=setTimeout(()=>{if(woke)wakeHit(wokeQ)},1500)}};
+    wokeQ=q;if(!woke){woke=true;wokeAt=heardAt||performance.now();paintBtn()}clearTimeout(wokeT);wokeT=setTimeout(()=>{if(woke)wakeHit(wokeQ)},1500)}};
   wake.onend=()=>{wake=null;setTimeout(startWake,600)};wake.onerror=()=>{};wake.start();paintBtn()}catch(e){wake=null}}
 function stopWake(){if(wake){const w=wake;wake=null;w.onend=null;try{w.stop()}catch(e){}}paintBtn()}
 
@@ -176,15 +220,17 @@ async function call(messages,deep){const token=await X.token();const r=await fet
 /* modo conversación: después de cada respuesta vuelve a escucharte solo, hasta que le digas que terminaron */
 const CONVO_ON=/modo\s+(?:de\s+)?conversaci[oó]n|conversemos|hablemos un rato|vamos a conversar/i;
 const CONVO_OFF=/(?:listo|bueno|gracias|ya|ok)?[\s,]*arte[\s,]*(?:ya\s+)?(?:terminamos|termina|terminemos|chao|adi[oó]s|hasta luego|pausa|para ya|eso es todo)|^\s*(?:ya\s+)?terminamos\b|^\s*eso es todo\b|sal(?:ir|te)? del modo conversaci|(?:quita|apaga|desactiva)(?:r)? (?:el )?modo conversaci/i;
-function convoNext(){if(!convo)return;const go=()=>{if(!convo||listening||busy)return;if(barge){setTimeout(go,250);return}try{if(speechSynthesis.speaking){setTimeout(go,250);return}}catch(e){}listen(true)};setTimeout(go,350)}
-function setConvo(on){convo=!!on;btn&&btn.classList.toggle("convo",convo);if(pan){const b=pan.querySelector('[data-a="convo"]');b&&b.classList.toggle("on",convo)}paintBtn();
+/* si Arte te hizo una pregunta, espera tu respuesta una vez sin necesidad de "Oye Arte" */
+function followUp(){const go=()=>{if(convo||listening||busy)return;if(barge||isSpeaking()||talking){setTimeout(go,250);return}listen(true)};setTimeout(go,350)}
+function convoNext(){if(!convo)return;const go=()=>{if(!convo||listening||busy)return;if(barge){setTimeout(go,250);return}if(isSpeaking()||talking){setTimeout(go,250);return}listen(true)};setTimeout(go,350)}
+function setConvo(on){convo=!!on;setTimeout(micSync,0);btn&&btn.classList.toggle("convo",convo);if(pan){const b=pan.querySelector('[data-a="convo"]');b&&b.classList.toggle("on",convo)}paintBtn();
   if(convo){stopWake();bubble("💬 Modo conversación: te escucho después de cada respuesta. Di \"Listo Arte, terminamos\" para pausar.",6000);say("Modo conversación activado. Te escucho.");convoNext()}
   else{try{rec&&listening&&rec.abort()}catch(e){}bubble("Conversación en pausa. Di \"Oye Arte\" cuando me necesites.",4500);say("Listo, quedo en pausa.");setTimeout(startWake,1500)}}
 async function ask(q,silent,alts){if(convo&&CONVO_OFF.test(q)){add("yo",q);setConvo(false);return}if(!convo&&CONVO_ON.test(q)&&q.replace(CONVO_ON,"").replace(/[\s,.!¡¿?]|activa(r)?|pon(er|me)?|el|en|arte|oye/gi,"").length<3){add("yo",q);setConvo(true);return}
   if(busy)return;busy=true;paintBtn();if(!silent)open();add("yo",q);thinking(true);if(silent)bubble("🎙 "+q);
   const deep=/analiza|análisis|qué ves|que ves|cómo ves|como ves|explica|tendencia|qué opinas|que opinas/i.test(q);
   /* el estado actual del gráfico va pegado a tu pedido (solo en este turno) */
-  const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido${alts?" — dictado por voz":""}]\n${q}${alts&&alts.length?`\n(El dictado también pudo oír: ${[...new Set(alts)].filter(x=>x&&x!==q).slice(0,3).map(x=>"«"+x+"»").join(" / ")})`:""}`});let final="";
+  const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido${alts?" — dictado por voz":""}]\n${q}${alts&&alts.length?`\n(El dictado también pudo oír: ${[...new Set(alts)].filter(x=>x&&x!==q).slice(0,3).map(x=>"«"+x+"»").join(" / ")})`:""}`});let final="",fromVoice=!!alts;
   try{for(let step=0;step<8;step++){const j=await call(hist,deep);const C=j.content||[];hist.push({role:"assistant",content:C});
       const txt=C.filter(c=>c.type==="text").map(c=>c.text).join(" ").trim();if(txt)final=txt;
       const T=C.filter(c=>c.type==="tool_use");if(!T.length||j.stop_reason!=="tool_use")break;
@@ -194,14 +240,14 @@ async function ask(q,silent,alts){if(convo&&CONVO_OFF.test(q)){add("yo",q);setCo
   catch(e){add("err",e.message);say("No pude conectarme: "+e.message);if(silent)bubble("⚠ "+e.message,6000)}
   finally{thinking(false);busy=false;setTimeout(paintBtn,0);
     /* turno terminado: se deja solo el texto (sin razonamiento interno ni el estado viejo del gráfico) para el próximo pedido */
-    try{if(hist[turn])hist[turn].content=q;hist=hist.map(m=>m.role==="assistant"&&Array.isArray(m.content)?{role:"assistant",content:m.content.filter(c=>c.type!=="thinking"&&c.type!=="redacted_thinking")}:m).filter(m=>!(m.role==="assistant"&&Array.isArray(m.content)&&!m.content.length))}catch(e){}if(hist.length>30)hist=hist.slice(-20);while(hist.length&&(hist[0].role!=="user"||typeof hist[0].content!=="string"))hist.shift();if(convo)convoNext();else startWake()}}
+    try{if(hist[turn])hist[turn].content=q;hist=hist.map(m=>m.role==="assistant"&&Array.isArray(m.content)?{role:"assistant",content:m.content.filter(c=>c.type!=="thinking"&&c.type!=="redacted_thinking")}:m).filter(m=>!(m.role==="assistant"&&Array.isArray(m.content)&&!m.content.length))}catch(e){}if(hist.length>30)hist=hist.slice(-20);while(hist.length&&(hist[0].role!=="user"||typeof hist[0].content!=="string"))hist.shift();if(convo)convoNext();else if(fromVoice&&/\?\s*["»)]*\s*$/.test(final||""))followUp();else startWake()}}
 
 /* ---------- interfaz ---------- */
 /* globito junto al botón para cuando hablas con "Oye Arte" sin abrir el chat */
 let bT=0;function bubble(t,ms){if(!btn)return;let b=document.querySelector(".ar-bub");if(!b){b=document.createElement("div");b.className="ar-bub";b.onclick=()=>{b.remove();open()};(X.host()||document.body).appendChild(b)}
   b.textContent=t;const r=btn.getBoundingClientRect();b.style.right=Math.max(8,innerWidth-r.right)+"px";b.style.bottom=(innerHeight-r.top+10)+"px";clearTimeout(bT);bT=setTimeout(()=>b.remove(),ms||4000)}
 /* brillo tipo Siri en los bordes de la pantalla: se ve cuando Arte te escucha, piensa o habla con el chat cerrado */
-function paintGlow(){const closed=!pan||pan.hidden,st=!closed?"":listening||woke?"oye":busy?"piensa":talking?"habla":convo?"convo":"";
+function paintGlow(){const closed=!pan||pan.hidden,st=!closed?"":listening||woke?"oye":busy||hearing?"piensa":talking?"habla":convo?"convo":"";
   if(!st){if(glow){glow.classList.remove("in");const g=glow;glow=null;setTimeout(()=>g.remove(),350)}return}
   if(!glow){glow=document.createElement("div");glow.className="ar-glow";glow.setAttribute("aria-hidden","true");glow.innerHTML='<b></b><i></i>';document.body.appendChild(glow);requestAnimationFrame(()=>glow&&glow.classList.add("in"))}
   glow.dataset.st=st}
@@ -212,6 +258,8 @@ function add(who,t){if(!pan){open();pan.hidden=true}const box=pan.querySelector(
 function open(){if(pan){pan.hidden=false;return}const C=cfg();pan=document.createElement("div");pan.className="ar-pan";pan.setAttribute("role","dialog");pan.setAttribute("aria-label","Asistente Arte");
   pan.innerHTML=`<div class="ar-h"><span class="ar-orb"></span><b>Arte</b><small>tu asistente</small><button data-a="voz" title="Voz de respuesta">${C.voz?"🔊":"🔇"}</button><button data-a="oye" class="${C.oye?"on":""}" title='Escucha "Oye Arte"'>👂</button><button data-a="convo" class="${convo?"on":""}" title="Modo conversación (o di: Oye Arte, modo conversación)">💬</button><button data-a="set" title="Volumen y velocidad de la voz">⚙</button><button data-a="min" title="Minimizar">–</button><button data-a="x" title="Cerrar">✕</button></div>
     <div class="ar-set" hidden><label>Volumen <input type="range" data-s="vol" min="0" max="100" step="5" value="${Math.round((C.vol!=null?C.vol:1)*100)}"><output>${Math.round((C.vol!=null?C.vol:1)*100)}%</output></label>
+      <label class="ar-g" hidden>Oído <select data-c="oido"><option value="gpt">GPT (entiende mejor)</option><option value="google">Google (navegador)</option></select><i></i></label>
+      <label class="ar-g" hidden>Voz <select data-c="vozTipo"><option value="gpt">GPT</option><option value="google">Google (navegador)</option></select><select data-c="vozGpt">${["coral","nova","shimmer","sage","alloy","ash","ballad","echo","fable","onyx","verse"].map(v=>`<option ${C.vozGpt===v?"selected":""}>${v}</option>`).join("")}</select></label>
       <label>Velocidad <input type="range" data-s="rate" min="70" max="160" step="5" value="${Math.round((C.rate||1.05)*100)}"><output>${(C.rate||1.05).toFixed(2)}×</output></label></div>
     <div class="ar-log"><div class="ar-m arte">Hola Nicolás. Dime qué hago: "pon Crash 500 en 5 minutos", "márcame una zona de compra entre 15600 y 15650", "abre el espejo" o "¿qué ves en el gráfico?".</div></div>
     <div class="ar-live" hidden></div><div class="ar-dots" hidden><i></i><i></i><i></i></div>
@@ -219,12 +267,13 @@ function open(){if(pan){pan.hidden=false;return}const C=cfg();pan=document.creat
   (X.host()||document.body).appendChild(pan);pan.classList.toggle("min",!!C.min);
   pan.querySelector('[data-a="x"]').onclick=()=>{pan.hidden=true};
   pan.querySelector('[data-a="min"]').onclick=()=>{C.min=!C.min;X.save();pan.classList.toggle("min",C.min)};
-  pan.querySelector('[data-a="voz"]').onclick=e=>{C.voz=!C.voz;X.save();e.currentTarget.textContent=C.voz?"🔊":"🔇";if(!C.voz)try{speechSynthesis.cancel()}catch(x){}};
+  pan.querySelector('[data-a="voz"]').onclick=e=>{C.voz=!C.voz;X.save();e.currentTarget.textContent=C.voz?"🔊":"🔇";if(!C.voz)stopSpeak()};
   pan.querySelector('[data-a="convo"]').onclick=()=>setConvo(!convo);
+  pan.querySelectorAll(".ar-set select").forEach(sl=>{const k=sl.dataset.c;if(k!=="vozGpt")sl.value=C[k]||"gpt";sl.onchange=()=>{C[k]=sl.value;X.save();micSync();paintSet();if(k!=="oido")say("Así sueno ahora.")}});paintSet();
   pan.querySelector('[data-a="set"]').onclick=e=>{const b=pan.querySelector(".ar-set");b.hidden=!b.hidden;e.currentTarget.classList.toggle("on",!b.hidden)};
   pan.querySelectorAll(".ar-set input").forEach(r=>{const out=r.nextElementSibling,k=r.dataset.s;r.oninput=()=>{const v=+r.value/100;C[k]=v;out.textContent=k==="vol"?r.value+"%":v.toFixed(2)+"×"};
     r.onchange=()=>{X.save();if(!C.voz){C.voz=true;pan.querySelector('[data-a="voz"]').textContent="🔊"}say("Así sueno ahora.")}});
-  pan.querySelector('[data-a="oye"]').onclick=e=>{C.oye=!C.oye;X.save();e.currentTarget.classList.toggle("on",C.oye);if(C.oye){startWake();X.toast('👂 Di "Oye Arte" y lo que necesites.')}else stopWake()};
+  pan.querySelector('[data-a="oye"]').onclick=e=>{C.oye=!C.oye;X.save();e.currentTarget.classList.toggle("on",C.oye);if(C.oye){startWake();X.toast('👂 Di "Oye Arte" y lo que necesites.')}else stopWake();micSync()};
   pan.querySelector(".ar-mic").onclick=listen;
   pan.querySelector(".ar-in").onsubmit=e=>{e.preventDefault();const i=pan.querySelector(".ar-in input");const q=i.value.trim();if(q){i.value="";ask(q)}};
   const h=pan.querySelector(".ar-h");h.onpointerdown=e=>{if(e.target.closest("button"))return;e.preventDefault();const r=pan.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;try{h.setPointerCapture(e.pointerId)}catch(x){}pan.classList.add("moving");
@@ -240,6 +289,6 @@ function mount(){btn=document.createElement("button");btn.className="ar-btn";btn
 window.EAGArte={init(ctx){X=ctx;if(!X.isAdmin())return;mount();
     /* revisa una vez si la clave está puesta en Vercel */
     setTimeout(async()=>{try{const token=await X.token();const r=await fetch("/api/asistente",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token,action:"status"})});const j=await r.json().catch(()=>({}));
-      if(r.ok&&!j.key){btn.classList.add("nokey");btn.title="Falta poner ANTHROPIC_API_KEY en Vercel"}}catch(e){}},2500)},
+      if(r.ok&&!j.key){btn.classList.add("nokey");btn.title="Falta poner ANTHROPIC_API_KEY en Vercel"}if(r.ok&&j.openai){OAI.ok=true;micSync();paintSet()}}catch(e){}},2500)},
   open,listen,ask,_ctx:d=>context(d),_run:run};
 })();

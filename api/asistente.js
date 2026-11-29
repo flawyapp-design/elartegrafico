@@ -84,6 +84,36 @@ async function isAdmin(token) {
   } catch (e) { return false; }
 }
 
+/* ---------- GPT para oír y hablar (OPENAI_API_KEY en Vercel). Si falla o no hay créditos, el navegador usa el dictado y la voz de Google ---------- */
+const OA = () => process.env.OPENAI_API_KEY;
+const STT_MODEL = process.env.ARTE_STT_MODEL || "gpt-4o-transcribe";
+const TTS_MODEL = process.env.ARTE_TTS_MODEL || "gpt-4o-mini-tts";
+const VOCAB = "Oye Arte. Trading en EAG Charts: zona de compra, zona de venta, zona, soporte, resistencia, S/R, Boom 300, Boom 500, Boom 600, Boom 900, Boom 1000, Crash 300, Crash 500, Crash 600, Crash 900, Crash 1000, Volatility 75, Step Index, Jump 25, M1, M5, M15, M30, H1, H4, D1, temporalidad, vela, mecha, gap, Fibonacci, modo espejo, término de hora, marcar vela, aviso de gap, replay, indicadores, RSI, EMA, línea horizontal, rectángulo, Exclusivas, modo clase, láser.";
+const oaErr = async r => { let j = {}; try { j = await r.json(); } catch (e) {} const e = (j && j.error) || {}; return { status: r.status, code: e.code || e.type || "", msg: e.message || ("Error " + r.status) }; };
+async function oir(b, res) {
+  const k = OA(); if (!k) return res.status(503).json({ error: "sin_openai" });
+  const a = String(b.audio || ""); if (!a || a.length > 4200000) return res.status(400).json({ error: "Audio inválido" });
+  try {
+    const buf = Buffer.from(a, "base64"); const fd = new FormData();
+    fd.append("file", new Blob([buf], { type: b.mime || "audio/wav" }), "voz." + (/webm/.test(b.mime || "") ? "webm" : "wav"));
+    fd.append("model", STT_MODEL); fd.append("language", "es"); fd.append("prompt", VOCAB + (b.pista ? " " + String(b.pista).slice(0, 300) : ""));
+    const r = await fetch("https://api.openai.com/v1/audio/transcriptions", { method: "POST", headers: { authorization: "Bearer " + k }, body: fd });
+    if (!r.ok) { const e = await oaErr(r); return res.status(502).json({ error: e.msg, code: e.code, sinCreditos: e.status === 429 || /quota|billing|insufficient/i.test(e.code + e.msg) }); }
+    const j = await r.json(); return res.json({ text: (j.text || "").trim() });
+  } catch (e) { return res.status(502).json({ error: "No se pudo transcribir" }); }
+}
+async function hablar(b, res) {
+  const k = OA(); if (!k) return res.status(503).json({ error: "sin_openai" });
+  const t = String(b.texto || "").slice(0, 1500); if (!t) return res.status(400).json({ error: "Sin texto" });
+  try {
+    const r = await fetch("https://api.openai.com/v1/audio/speech", { method: "POST", headers: { authorization: "Bearer " + k, "content-type": "application/json" },
+      body: JSON.stringify({ model: TTS_MODEL, voice: String(b.voz || "coral").replace(/[^a-z]/g, "") || "coral", input: t, response_format: "mp3",
+        instructions: "Habla en español latinoamericano (Colombia), cálido, natural y seguro, como un asistente de voz cercano. Ritmo ágil, sin sonar robótico." }) });
+    if (!r.ok) { const e = await oaErr(r); return res.status(502).json({ error: e.msg, code: e.code, sinCreditos: e.status === 429 || /quota|billing|insufficient/i.test(e.code + e.msg) }); }
+    const ab = Buffer.from(await r.arrayBuffer()); return res.json({ audio: ab.toString("base64"), mime: "audio/mpeg" });
+  } catch (e) { return res.status(502).json({ error: "No se pudo generar la voz" }); }
+}
+
 module.exports = async (req, res) => {
   const origin = req.headers.origin || "";
   if (ORIGINS.includes(origin)) { res.setHeader("Access-Control-Allow-Origin", origin); res.setHeader("Vary", "Origin"); }
@@ -94,7 +124,9 @@ module.exports = async (req, res) => {
   let b = req.body; if (typeof b === "string") { try { b = JSON.parse(b); } catch (e) { b = {}; } } b = b || {};
   const key = process.env.ANTHROPIC_API_KEY;
   if (!okTok(b.token) || !(await isAdmin(b.token))) return res.status(403).json({ error: "Solo para administradores" });
-  if (b.action === "status") return res.json({ ok: true, key: !!key, model: MODEL });
+  if (b.action === "status") return res.json({ ok: true, key: !!key, model: MODEL, openai: !!process.env.OPENAI_API_KEY });
+  if (b.action === "oir") return oir(b, res);
+  if (b.action === "hablar") return hablar(b, res);
   if (!key) return res.status(503).json({ error: "falta_clave" });
 
   /* recorte estable: solo se quitan pedidos viejos COMPLETOS. El pedido en curso (y sus pasos con razonamiento) nunca se toca,
