@@ -358,7 +358,7 @@ function start(){
     };
     /* pedidos del historial "hasta ahora" iguales y casi simultáneos (gráfico grande, Multi-TF, espejo) comparten una sola respuesta */
     async function realHist(sym,period,from,to,noAdj){const now=Date.now();
-      if(!noAdj&&period&&period.timespan!=="tick"&&to>=now-5000){const k=sym+"|"+period.text+"|"+Math.round((to-from)/1000);const c=HCACHE.get(k);
+      if(!noAdj&&period&&period.timespan!=="tick"&&to>=now-5000){const tk=sym&&typeof sym==="object"?sym.ticker:sym;if(!tk)return realHist0(sym,period,from,to,noAdj);const k=tk+"|"+period.text+"|"+Math.round((to-from)/1000);const c=HCACHE.get(k);
         if(c&&now-c.t<4000)return(await c.p).map(x=>Object.assign({},x));
         const pr=realHist0(sym,period,from,to,noAdj);HCACHE.set(k,{t:now,p:pr});if(HCACHE.size>40)HCACHE.delete(HCACHE.keys().next().value);
         try{return(await pr).map(x=>Object.assign({},x))}catch(e){HCACHE.delete(k);throw e}}
