@@ -1110,7 +1110,13 @@ function start(){
   try{window.EAGArte&&window.EAGArte.init({SAVE,save,toast,isAdmin:()=>!!(API.isAdmin&&API.isAdmin()),token:async()=>{try{return await API.accessToken()}catch(e){return null}},
     active:()=>panes[active]||panes[0],host:()=>pop.parentNode,setSym:t=>setSym(t),per:t=>perFind(t),markets:()=>SYMS.map(s=>({t:s.symbol,n:s.display_name})),
     tap:id=>{const b=document.getElementById(id);if(!b)return false;const h=b.classList.contains("ex-hid");h&&b.classList.remove("ex-hid");b.click();h&&setTimeout(()=>b.classList.add("ex-hid"),50);return true},
-    alert:v=>{const t=curSym(active),i=bySym[t]||{};alertDialog({symbol:t,symbol_name:i.display_name||t,kind:"nivel",price:v})}})}catch(e){}
+    alert:v=>{const t=curSym(active),i=bySym[t]||{};alertDialog({symbol:t,symbol_name:i.display_name||t,kind:"nivel",price:v})},
+    /* todos los interruptores de Configuración (para que Arte los conozca y los prenda/apague con la misma lógica de la app) */
+    settings:()=>{const out=[];CATS.forEach(([cat,ct])=>{let html="";try{html=settingsBody(cat)}catch(e){return}const d=document.createElement("div");d.innerHTML=html;
+        d.querySelectorAll(".srow").forEach(r=>{const i=r.querySelector('input[type="checkbox"]');if(!i)return;const at=[...i.attributes].find(x=>/^data-/.test(x.name));if(!at)return;
+          const b=r.querySelector("b");out.push({id:cat+"|"+at.name+"="+at.value,label:(b?b.textContent:"").replace(/🔒/g,"").trim(),cat:ct,on:i.checked})})});return out},
+    setSetting:(id,on)=>{const [cat,sel]=String(id).split("|");if(!cat||!sel)return false;const [an,av]=sel.split("=");openSettings(cat);const ov=$(".smodal");const i=ov&&ov.querySelector(`input[${an}="${av}"]`);
+      if(!i){ov&&ov.remove();return false}if(i.checked!==!!on){i.checked=!!on;i.dispatchEvent(new Event("change",{bubbles:true}))}setTimeout(()=>{const o=$(".smodal");o&&o.remove()},60);return true}})}catch(e){}
   try{window.EAGGaps&&window.EAGGaps.init({SAVE,save,toast,panes:()=>panes,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,candles:(tk,g,n,end)=>getCandles(tk,g,end||"latest",n)})}catch(e){}
   try{window.EAGCierre&&window.EAGCierre.init({SAVE,save,toast,panes:()=>panes,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,candles:(tk,g,n)=>getCandles(tk,g,"latest",n),
     favHas:()=>SAVE.toolFav.includes("eagCloseTool"),favToggle:()=>{SAVE.toolFav=SAVE.toolFav.includes("eagCloseTool")?SAVE.toolFav.filter(x=>x!=="eagCloseTool"):SAVE.toolFav.concat("eagCloseTool");if(SAVE.toolFav.length)SAVE.hide.tf=false;save();applyHide();renderToolFav()}})}catch(e){}

@@ -38,6 +38,7 @@ function context(deep){const P=X.active(),k=P&&P.kc;if(!k)return"";let s="";try{
   try{const G=window.EAGGaps&&window.EAGGaps._last()[sy.ticker];if(G&&G.length)s+="Gaps pendientes: "+G.slice(0,10).map(g=>`${g.tf} ${f(g.lo)}–${f(g.hi)}`).join("; ")+"\n"}catch(e){}
   s+=`Espejo ${window.__eagMirror&&window.__eagMirror.state()?"abierto":"cerrado"}.\n`}catch(e){}
   try{const A=cfg().alias||{};const k2=Object.keys(A);if(k2.length)s+="Alias aprendidos (dice → significa): "+k2.map(x=>x+" → "+A[x]).join("; ")+"\n"}catch(e){}
+  try{const A=X.settings();if(A.length)s+="Ajustes de Configuración (id = nombre [estado]): "+A.map(x=>`${x.id} = ${x.label} [${x.on?"encendido":"apagado"}]`).join("; ")+"\n"}catch(e){}
   try{s+="Herramientas de dibujo de EAG Charts (clave = nombre): "+window.EAGTools.list().map(t=>t[0]+"="+t[1]).join("; ")+"\n"}catch(e){}
   s+="Mercados disponibles (ticker = nombre): "+X.markets().slice(0,160).map(m=>m.t+"="+m.n).join(", ");return s}
 
@@ -68,6 +69,7 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
   case"olvidar_alias":{const C=cfg(),d=String(a.dice||"").toLowerCase().trim();if(!(d in C.alias))return"Ese alias no estaba guardado.";delete C.alias[d];X.save();return`Olvidé "${d}".`}
   case"alerta_precio":{X.alert(+a.precio);return`Abrí la alerta en ${a.precio} para que la confirmes.`}
   case"funcion":{const f=FEAT[a.nombre];if(!f)return"Función desconocida.";f(a.accion);return`${a.nombre.replace(/_/g," ")} ${a.accion||"abierto"}.`}
+  case"ajuste":{const A=X.settings();const t=A.find(x=>x.id===a.id);if(!t)return"No encontré ese ajuste.";const ok=X.setSetting(a.id,a.encender!==false);return ok?`${t.label}: ${a.encender!==false?"encendido":"apagado"}.`:"No pude cambiar ese ajuste."}
   case"vista":{const c=k.chart,bs=c.getBarSpace(),W=(k.el&&k.el.querySelector(".wchart")||{}).clientWidth||c.getSize().width||800,n=+a.cantidad;
     switch(a.accion){case"acercar":c.setBarSpace(Math.min(60,bs*(n>1?n:1.6)));return"Acerqué el gráfico.";case"alejar":c.setBarSpace(Math.max(1,bs/(n>1?n:1.6)));return"Alejé el gráfico.";
       case"izquierda":c.scrollByDistance((n>0?n:40)*bs,300);return`Me moví ${n>0?n:40} velas al pasado.`;case"derecha":c.scrollByDistance(-(n>0?n:40)*bs,300);return`Me moví ${n>0?n:40} velas hacia el presente.`;
