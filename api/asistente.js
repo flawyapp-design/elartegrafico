@@ -96,7 +96,15 @@ module.exports = async (req, res) => {
   if (b.action === "status") return res.json({ ok: true, key: !!key, model: MODEL });
   if (!key) return res.status(503).json({ error: "falta_clave" });
 
-  const msgs = Array.isArray(b.messages) ? b.messages.slice(-24) : [];
+  /* recorte estable: solo se quitan pedidos viejos COMPLETOS. El pedido en curso (y sus pasos con razonamiento) nunca se toca,
+     así el comienzo de la conversación no cambia entre un paso y otro (si cambia, Anthropic rechaza los bloques de razonamiento). */
+  const all = Array.isArray(b.messages) ? b.messages : [];
+  const isStart = m => m && m.role === "user" && typeof m.content === "string";
+  let cur = -1; for (let i = all.length - 1; i >= 0; i--) if (isStart(all[i])) { cur = i; break; }
+  const starts = []; for (let i = 0; i < Math.max(0, cur); i++) if (isStart(all[i])) starts.push(i);
+  const from = cur < 0 ? 0 : starts.length > 6 ? starts[starts.length - 6] : (starts[0] != null ? starts[0] : cur);
+  const strip = m => m.role === "assistant" && Array.isArray(m.content) ? Object.assign({}, m, { content: m.content.filter(c => c.type !== "thinking" && c.type !== "redacted_thinking") }) : m;
+  const msgs = all.slice(from).map((m, i) => from + i < cur ? strip(m) : m).filter(m => !(m.role === "assistant" && Array.isArray(m.content) && !m.content.length));
   if (!msgs.length) return res.status(400).json({ error: "Sin mensaje" });
   /* el estado del gráfico viaja DENTRO del mensaje del usuario (no en el system): así el system nunca cambia
      y los bloques de razonamiento de la conversación siguen siendo válidos entre llamadas */
