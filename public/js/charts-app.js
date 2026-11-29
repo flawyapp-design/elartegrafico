@@ -114,8 +114,8 @@ function Feed(onStatus){
 const FALLBACK=["BOOM1000","BOOM900","BOOM600","BOOM500","BOOM300N","CRASH1000","CRASH900","CRASH600","CRASH500","CRASH300N"].map(s=>({symbol:s,display_name:s.replace(/(BOOM|CRASH)(\d+)N?/,(a,b,c)=>(b==="BOOM"?"Boom ":"Crash ")+c+" Index"),market:"synthetic_index",market_display_name:"Índices sintéticos",submarket:"crash_index",submarket_display_name:"Boom/Crash",pip:0.001,exchange_is_open:1}));
 const SUBN={crash_index:"Boom/Crash",random_index:"Volatilidad",jump_index:"Jump",step_index:"Step",range_index:"Range Break",random_daily:"Daily Reset",forex_basket:"Canasta forex",commodity_basket:"Canasta materias primas",major_pairs:"Forex mayores",minor_pairs:"Forex menores",metals:"Metales",non_stable_coin:"Cripto",americas_OTC:"Índices América",asia_oceania_OTC:"Índices Asia/Oceanía",europe_OTC:"Índices Europa"};
 const norm=s=>({symbol:s.symbol||s.underlying_symbol,display_name:s.display_name||s.underlying_symbol_name||s.symbol||s.underlying_symbol,market:s.market,submarket:s.submarket,submarket_display_name:SUBN[s.submarket]||s.submarket_display_name||s.submarket,pip:s.pip||s.pip_size,exchange_is_open:s.exchange_is_open,is_trading_suspended:s.is_trading_suspended});
-const TABS=[["fav","★ Favoritos"],["bc","Boom/Crash"],["syn","Sintéticos"],["fx","Forex"],["cr","Cripto"],["cm","Materias primas"],["ix","Índices"]];
-const tabOf=s=>s.submarket==="crash_index"?"bc":s.market==="synthetic_index"?"syn":s.market==="forex"?"fx":s.market==="cryptocurrency"?"cr":s.market==="commodities"?"cm":"ix";
+const TABS=[["fav","★ Favoritos"],["bc","Boom/Crash"],["br","Bridge"],["syn","Sintéticos"],["fx","Forex"],["cr","Cripto"],["cm","Materias primas"],["ix","Índices"]];
+const tabOf=s=>s.market==="bridge"?"br":s.submarket==="crash_index"?"bc":s.market==="synthetic_index"?"syn":s.market==="forex"?"fx":s.market==="cryptocurrency"?"cr":s.market==="commodities"?"cm":"ix";
 const prec=pip=>{const s=String(pip||0.01);return s.includes("e-")?+s.split("e-")[1]:(s.split(".")[1]||"").length};
 const info=s=>({ticker:s.symbol,name:s.display_name,shortName:s.display_name,exchange:s.submarket_display_name||s.market_display_name||"Deriv",market:s.market,pricePrecision:prec(s.pip),volumePrecision:0,type:s.submarket||""});
 const bcOrder=s=>{const m=s.symbol.match(/^(BOOM|CRASH)(\d+)/);return m?(m[1]==="BOOM"?0:1)*1e5-(+m[2]):9e9};
@@ -293,7 +293,8 @@ function start(){
     else if(s==="live"){clearTimeout(offT);offT=null;if(offSaid){offSaid=false;EAGN.notify({cat:"sistema",title:"Conexión recuperada",body:"Los precios ya están otra vez en vivo.",tone:"ok",sound:"ding",key:"feed-on"})}}
     else if(s==="pause"){clearTimeout(offT);offT=null}};
   const feedSt=s=>{feedNote(s);stEl.className="st "+(s==="live"?"live":s==="off"?"err":"");stEl.lastChild.textContent=s==="live"?"En vivo":s==="off"?"Reconectando…":s==="pause"?"En pausa":"Conectando…"};
-  const feed=window.__feedPre||Feed(feedSt);if(window.__feedPre){window.__feedStCb=feedSt;if(window.__feedSt)feedSt(window.__feedSt)}
+  /* los mercados de Bridge (Kynex) entran por el mismo canal: pedidos KX_… los responde eag-kynex.js */
+  const feed=(window.EAGKynex?window.EAGKynex.wrap:(f=>f))(window.__feedPre||Feed(feedSt));if(window.__feedPre){window.__feedStCb=feedSt;if(window.__feedSt)feedSt(window.__feedSt)}
   const relayout=()=>requestAnimationFrame(()=>{window.dispatchEvent(new Event("resize"));mtfResize()});
 
   /* ---------- mercados ---------- */
@@ -1107,6 +1108,10 @@ function start(){
   /* Replay sobre los gráficos normales (todas las herramientas, todo el pasado, cambiar temporalidad mientras avanza) */
   try{window.EAGSwap&&window.EAGSwap.init({SAVE,save,toast})}catch(e){}
   try{window.EAGExclusivas&&window.EAGExclusivas.init({SAVE,save,toast,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,per:t=>perOf(t)})}catch(e){}
+  /* Bridge: si el servidor tiene el token y tienes acceso, se agregan sus mercados a la lista (pestaña Bridge) */
+  try{window.EAGKynex&&ready.then(()=>window.EAGKynex.init(async()=>{try{return await API.accessToken()}catch(e){return null}})).then(st=>{if(!st||!st.on)return;
+    SYMS=SYMS.filter(x=>x.market!=="bridge").concat(window.EAGKynex.activeSymbols().map(norm));idx();document.body.classList.add("kx-on");try{renderTabs()}catch(e){}
+    panes.forEach(p=>{try{const t=p.kc.getSymbol().ticker;if(window.EAGKynex.isKX(t)&&bySym[t])p.kc.setSymbol(info(bySym[t]))}catch(e){}})}).catch(()=>{})}catch(e){}
   try{window.EAGArte&&window.EAGArte.init({candles:(tk,g,n)=>getCandles(tk,g,"latest",n),SAVE,save,toast,isAdmin:()=>!!(API.isAdmin&&API.isAdmin()),token:async()=>{try{return await API.accessToken()}catch(e){return null}},
     active:()=>panes[active]||panes[0],host:()=>pop.parentNode,setSym:t=>setSym(t),per:t=>perFind(t),markets:()=>SYMS.map(s=>({t:s.symbol,n:s.display_name})),
     tap:id=>{const b=document.getElementById(id);if(!b)return false;const h=b.classList.contains("ex-hid");h&&b.classList.remove("ex-hid");b.click();h&&setTimeout(()=>b.classList.add("ex-hid"),50);return true},
