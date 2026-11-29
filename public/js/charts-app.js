@@ -755,7 +755,10 @@ function start(){
     try{MIR.kc.setRange({t0:z.t0,t1:z.t1})}catch(e){}
     MIR.kc.setGuest({z:[{name:"eagRect",points:[{timestamp:z.t0,value:z.hi},{timestamp:z.t1,value:z.lo}],extendData:{fill:"rgba(226,181,92,.06)",noAxis:true,noEv:true},styles:{rect:{color:"rgba(226,181,92,.06)",borderColor:"rgba(226,181,92,.7)",borderStyle:"dashed"}}}]},"mirZ");
     MIR.lv={lo:z.lo,hi:z.hi,src:"zona"};mirTouches(true);mirPaintBtns();mirGhost(true)}
-  function mirOff(){if(!MIR)return;const m=MIR;MIR=null;setTimeout(mirTx,0);clearInterval(m.T);cancelAnimationFrame(m.raf);try{m.unMove&&m.unMove();m.ro&&m.ro.disconnect();window.klinecharts&&window.klinecharts.dispose(m.kc.chart)}catch(e){}
+  function mirOff(){if(MPICK){try{MPICK.kc.cancelPick()}catch(e){}MPICK=null}
+    /* al salir, nada puede quedar "enganchado" en los gráficos: selección de zona, marcar vela, término de hora */
+    panes.forEach(q=>{try{q.kc.picking&&q.kc.picking()&&q.kc.cancelPick();q.kc.markTool&&q.kc.markTool()&&q.kc.markTool(false);q.kc.closeTool&&q.kc.closeTool()&&q.kc.closeTool(false)}catch(e){}});
+    if(!MIR)return;const m=MIR;MIR=null;setTimeout(mirTx,0);clearInterval(m.T);cancelAnimationFrame(m.raf);try{m.unMove&&m.unMove();m.ro&&m.ro.disconnect();window.klinecharts&&window.klinecharts.dispose(m.kc.chart)}catch(e){}
     panes.forEach(q=>{try{q.kc.setGuest({},"mirC");q.kc.setGuest({},"mirG")}catch(e){}});try{m.w.remove()}catch(e){}
     document.documentElement.classList.remove("mir-on");mirBtn(false)}
   function mirPlace(g){const w=MIR.w;const W=innerWidth,H=innerHeight;if(g.min){w.classList.add("min")}else w.classList.remove("min");
@@ -795,7 +798,7 @@ function start(){
     /* nunca más atrás que lo cargado: siempre queda una pantalla llena de velas (al llegar al borde se cargan más) */
     const end=Math.round(r.realTo)-1,to=Math.max(Math.min(L.length-1,Math.ceil(n)+2),end-Math.round(n*screens));c.scrollToDataIndex(to,300)}catch(e){}}
   /* bucle: dibujo en vivo (cada cuadro, sin clics) */
-  function mirLoop(){if(!MIR)return;MIR.raf=requestAnimationFrame(mirLoop);const now=performance.now();if(now-(MIR.lt||0)<160)return;MIR.lt=now;
+  function mirLoop(){return;if(!MIR)return;MIR.raf=requestAnimationFrame(mirLoop);const now=performance.now();if(now-(MIR.lt||0)<160)return;MIR.lt=now;
     const M=mirMain();let live=null;try{live=M.kc.liveDraw&&M.kc.liveDraw()}catch(e){}
     /* 1) dibujo en vivo: se ve en el espejo antes de soltarlo, y las zonas/líneas horizontales se extienden hacia atrás */
     const lk=live?JSON.stringify(live.points.map(p=>[p.timestamp,+(+p.value).toFixed(5)])):"";
@@ -843,11 +846,9 @@ function start(){
     /* separador entre la zona del pasado y el pedacito del presente */
     try{const cut=MIR.kc.rangeCut&&MIR.kc.rangeCut();if(cut!==MIR.cutv){MIR.cutv=cut;MIR.kc.setGuest(cut?{c:[{name:"verticalStraightLine",points:[{timestamp:cut,value:0}],styles:{line:{color:"rgba(226,181,92,.55)",size:1,style:"dashed",dashedValue:[6,4]}},extendData:{lbl:{t:"⋯ ahora",c:"#e2b55c",s:10}},lock:true}]}:{},"mirCut")}}catch(e){}
     /* precio actual del mercado (del gráfico grande) como línea en el espejo, aunque el espejo esté en el pasado */
-    try{const ML=M.kc.chart.getDataList(),lk=ML[ML.length-1];const KL=MIR.kc.chart.getDataList(),anc=KL.length?KL[Math.floor(KL.length/2)].timestamp:0;
-      if(lk&&anc&&MIR.pxv!==lk.close+"|"+anc){MIR.pxv=lk.close+"|"+anc;const up=lk.close>=lk.open;const col=up?"#089981":"#f23645";
-        /* el punto va sobre una vela que el espejo sí tiene (la línea igual cruza todo el ancho) */
-        let pr=3;try{pr=MIR.kc.getSymbol().pricePrecision}catch(e){}
-        MIR.kc.setGuest({p:[{name:"eagPx",points:[{timestamp:anc,value:lk.close}],extendData:{v:lk.close,col,pr},lock:true}]},"mirP")}}catch(e){}
+    try{const ML=M.kc.chart.getDataList(),lk=ML[ML.length-1],ch=MIR.kc.chart,KL=ch.getDataList();if(lk&&KL.length){const col=lk.close>=lk.open?"#089981":"#f23645";let pr=3;try{pr=MIR.kc.getSymbol().pricePrecision}catch(e){}
+        const ed={v:lk.close,col,pr};if(!MIR.pxId||!ch.getOverlayById(MIR.pxId))MIR.pxId=ch.createOverlay({name:"eagPx",lock:true,zLevel:50,points:[{timestamp:KL[KL.length-1].timestamp,value:lk.close}],extendData:ed});
+        else if(MIR.pxv!==lk.close+col){ch.overrideOverlay({id:MIR.pxId,extendData:ed})}MIR.pxv=lk.close+col}}catch(e){}
     mirGhost(false)}
   /* Modo Clase: lo que el profe tiene en el espejo (mercado, temporalidad y zona) viaja a los alumnos */
   function mirShare(){if(!MIR)return null;try{return{sym:MIR.kc.getSymbol().ticker,tf:MIR.kc.getPeriod().text,zone:MIR.zone?{t0:MIR.zone.t0,t1:MIR.zone.t1,hi:MIR.zone.hi,lo:MIR.zone.lo}:null,ghost:!!MIR.ghost}}catch(e){return null}}
