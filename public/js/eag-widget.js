@@ -1158,7 +1158,8 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   function refreshPt(id){const v=ovs.get(id);if(!v)return;try{chart.overrideOverlay({id,styles:withPt(v)})}catch(e){}}
   function makeOverlay(def,drawing){
     if(!drawing&&BOX.test(def.name)&&def.points&&def.points.length===2)def=Object.assign({},def,{points:boxPts(def.points[0],def.points[1]).map(p=>({timestamp:p.timestamp,value:p.value}))});
-    const id=chart.createOverlay({name:def.name,points:def.points,styles:withPt(def),extendData:def.extendData,lock:!!def.lock,visible:!hidden&&tfOk(def),mode:NOMAG.test(def.name)?"normal":magnet,
+    /* las líneas de Término de hora borran velas con recuadros del color del fondo: van DEBAJO de los demás dibujos para no taparlos */
+    const id=chart.createOverlay({zLevel:def.name==="eagClose"?-10:def.name==="eagCandleMark"?-5:0,name:def.name,points:def.points,styles:withPt(def),extendData:def.extendData,lock:!!def.lock,visible:!hidden&&tfOk(def),mode:NOMAG.test(def.name)?"normal":magnet,
       onDrawEnd:e=>{drawingId=null;hideFin();dbar.querySelectorAll(".dt").forEach(b=>b.classList.remove("act"));setTimeout(syncPan,0);
         if((e.overlay.name==="eagLong"||e.overlay.name==="eagShort")&&e.overlay.points.length<3)autoPos(e.overlay);
         if(BOX.test(e.overlay.name)&&e.overlay.points.length<8&&e.overlay.points.length>=2){const ps=e.overlay.points;chart.overrideOverlay({id:e.overlay.id,points:boxPts({timestamp:tsOf(ps[0]),dataIndex:ps[0].dataIndex,value:ps[0].value},{timestamp:tsOf(ps[1]),dataIndex:ps[1].dataIndex,value:ps[1].value})})}
