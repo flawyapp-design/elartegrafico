@@ -1076,7 +1076,7 @@ function start(){
     return{ok:false,need,why:mode==="replay"?"El Replay del mercado es exclusivo del plan Oro: mira el mercado vela por vela, en varias temporalidades a la vez y con operaciones simuladas.":"La Práctica guiada es exclusiva del plan Diamond: estudia con mercado real proyección, zonas, rompimientos e impulsos, con corrección al instante."}};
   /* Replay sobre los gráficos normales (todas las herramientas, todo el pasado, cambiar temporalidad mientras avanza) */
   try{window.EAGSwap&&window.EAGSwap.init({SAVE,save,toast})}catch(e){}
-  try{window.EAGExclusivas&&window.EAGExclusivas.init({toast,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,per:t=>perOf(t)})}catch(e){}
+  try{window.EAGExclusivas&&window.EAGExclusivas.init({SAVE,save,toast,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,per:t=>perOf(t)})}catch(e){}
   try{window.EAGCierre&&window.EAGCierre.init({SAVE,save,toast,panes:()=>panes,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,candles:(tk,g,n)=>getCandles(tk,g,"latest",n),
     favHas:()=>SAVE.toolFav.includes("eagCloseTool"),favToggle:()=>{SAVE.toolFav=SAVE.toolFav.includes("eagCloseTool")?SAVE.toolFav.filter(x=>x!=="eagCloseTool"):SAVE.toolFav.concat("eagCloseTool");if(SAVE.toolFav.length)SAVE.hide.tf=false;save();applyHide();renderToolFav()}})}catch(e){}
   if(window.EAGReplay)window.EAGReplay.init({feed,gran,SAVE,save,toast,onExit:()=>{Object.keys(MTFS).forEach(k=>buildMTF(+k))},panes:()=>panes.slice(0,visible()),active:()=>active,setSym:s=>setSym(s),perFind,

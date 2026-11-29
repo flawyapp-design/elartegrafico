@@ -405,7 +405,8 @@ function registerAll(){
       const lot=tv!=null?lotOf(overlay.id,kind==="buy"?tv:bv,kind==="buy"?bv:tv):"";
       /* cuántos puntos mide la zona (de la entrada al SL) */
       const pr=(precision&&precision.price!=null)?precision.price:2,pts=tv!=null?Math.abs(tv-bv):null,ptsT=pts!=null?pts.toLocaleString("en-US",{minimumFractionDigits:pr,maximumFractionDigits:pr})+" pts":"";
-      F.push({type:"text",ignoreEvent:true,attrs:{x:x1+6,y:y1+6,text:(ex.text||(kind==="buy"?"Compra":"Venta"))+(ptsT?" · "+ptsT:"")+(lot?" · "+lot:""),baseline:"top"},styles:{color:"#fff",size:11,backgroundColor:kind==="buy"?top:top,paddingLeft:6,paddingRight:6,paddingTop:2,paddingBottom:2,borderRadius:4}});
+      /* el resumen (tipo · puntos · lote · US$) sale solo al pasar el mouse o con la zona seleccionada, como en las demás herramientas */
+      if(FOCUS(overlay))F.push({type:"text",ignoreEvent:true,attrs:{x:x1+6,y:y1+6,text:(ex.text||(kind==="buy"?"Compra":"Venta"))+(ptsT?" · "+ptsT:"")+(lot?" · "+lot:""),baseline:"top"},styles:{color:"#fff",size:11,backgroundColor:kind==="buy"?top:top,paddingLeft:6,paddingRight:6,paddingTop:2,paddingBottom:2,borderRadius:4}});
       /* etiquetas en cada línea: verde = Entrada, roja = SL (a la derecha, junto a la regla de precios) */
       const tag=(y,txt,c,above)=>F.push({type:"text",ignoreEvent:true,attrs:{x:bounding.width-6,y:above?y-4:y+4,text:txt,align:"right",baseline:above?"bottom":"top"},styles:{color:"#fff",size:AXF-.5,weight:"bold",backgroundColor:c,paddingLeft:Math.round(AXF*.45),paddingRight:Math.round(AXF*.45),paddingTop:2,paddingBottom:2,borderRadius:3}});
       tag(y1,kind==="buy"?"Entrada":"SL",top,true);tag(y2,kind==="buy"?"SL":"Entrada",bot,false);
