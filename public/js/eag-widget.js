@@ -120,6 +120,14 @@ function registerAll(){
         if(FOCUS(overlay))F.push({type:"text",ignoreEvent:true,attrs:{x:x0+w+4,y:yc,text:`A ${e.o} · C ${e.c} · Máx ${e.h} · Mín ${e.l}`,baseline:"middle"},styles:{color:"#fff",size:10.5,backgroundColor:"rgba(6,33,42,.85)",paddingLeft:5,paddingRight:5,paddingTop:2,paddingBottom:2,borderRadius:3}});
         return F},
       performEventPressedMove:({points,performPoint})=>{}});
+    /* precio actual en el espejo: si está fuera de lo que se ve, queda pegado arriba o abajo con flecha, así siempre sabes dónde va */
+    KC.registerOverlay({name:"eagPx",totalStep:2,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
+      createPointFigures:({overlay,bounding,yAxis})=>{const e=overlay.extendData||{};if(!yAxis||e.v==null)return[];const raw=yAxis.convertToPixel(e.v),H=bounding.height,col=e.col||"#2962ff";
+        const out=raw<6?"up":raw>H-6?"dn":"",y=out==="up"?8:out==="dn"?H-8:raw,txt=(out==="up"?"▲ ":out==="dn"?"▼ ":"")+"Precio actual "+(+e.v).toLocaleString("en-US",{maximumFractionDigits:e.pr==null?3:e.pr})+(out?(out==="up"?" (arriba)":" (abajo)"):"");
+        return[{type:"line",ignoreEvent:true,attrs:{coordinates:[{x:0,y},{x:bounding.width,y}]},styles:{color:col,size:out?2:1.2,style:"dashed",dashedValue:out?[8,4]:[4,4]}},
+          {type:"text",ignoreEvent:true,attrs:{x:bounding.width-8,y:out==="dn"?y-4:y+4,text:txt,align:"right",baseline:out==="dn"?"bottom":"top"},styles:{color:"#fff",size:11,weight:"bold",backgroundColor:col,paddingLeft:6,paddingRight:6,paddingTop:2,paddingBottom:2,borderRadius:3}}]},
+      createYAxisFigures:({overlay,bounding,yAxis})=>{const e=overlay.extendData||{};if(!yAxis||e.v==null)return[];const raw=yAxis.convertToPixel(e.v),H=bounding.height,y=Math.max(8,Math.min(H-8,raw));
+        return[{type:"text",ignoreEvent:true,attrs:{x:0,y,text:(+e.v).toLocaleString("en-US",{maximumFractionDigits:e.pr==null?3:e.pr}),align:"left",baseline:"middle"},styles:axSt(e.col||"#2962ff")}]}});
     /* vela resaltada mientras eliges (solo se ve en el modo Término de hora) */
     KC.registerOverlay({name:"eagHiC",totalStep:2,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
       createPointFigures:({overlay,coordinates,bounding,barSpace,yAxis})=>{const c=coordinates[0],e=overlay.extendData||{};if(!c||!e.k||!yAxis)return[];const k=e.k,up=k[3]>=k[0],col=up?"#22ab94":"#f23645",hb=Math.max(2,(barSpace&&barSpace.halfGapBar)||3);
@@ -1907,6 +1915,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
       priceMark:{high:{show:false},low:{show:false}},tooltip:{showRule:"none"}}})}
     /* modo limpio (espejo): sin precio, sin hora, sin cuadrícula ni leyenda */
     try{BGC=getComputedStyle(root).getPropertyValue("--chartbg").trim()||BGC}catch(e){}
+    if(RANGE)chart.setStyles({candle:{priceMark:{last:{show:false}}}});root.classList.toggle("w-range",!!RANGE);
     if(o.getClean&&o.getClean()){const off={show:false};chart.setStyles({xAxis:{show:false},yAxis:{show:false},grid:{show:false},candle:{tooltip:{showRule:"none"},priceMark:{show:false}},indicator:{tooltip:{showRule:"none"}},crosshair:{horizontal:{text:off},vertical:{text:off}}})}
     if(dimC&&!hideC){const z="rgba(140,150,170,.16)";chart.setStyles({candle:{bar:{upColor:z,downColor:z,noChangeColor:z,upBorderColor:z,downBorderColor:z,noChangeBorderColor:z,upWickColor:z,downWickColor:z,noChangeWickColor:z},priceMark:{last:{show:false}}}})}
     if(hideC){const z="rgba(0,0,0,0)";chart.setStyles({candle:{bar:{upColor:z,downColor:z,noChangeColor:z,upBorderColor:z,downBorderColor:z,noChangeBorderColor:z,upWickColor:z,downWickColor:z,noChangeWickColor:z},
