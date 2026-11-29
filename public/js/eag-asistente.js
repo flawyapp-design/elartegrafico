@@ -19,22 +19,22 @@ function say(t){if(!cfg().voz||!t||!window.speechSynthesis)return;try{speechSynt
 /* ---------- escuchar ---------- */
 function listen(silent){silent=silent===true;if(!SR){X.toast("Tu navegador no deja usar el micrófono para dictar. Escríbeme en el cuadro del asistente.");open();return}
   if(listening){try{rec.stop()}catch(e){}return}stopWake();
-  rec=new SR();rec.lang="es-CO";rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=3;let fin="",sil=null,any=false;
+  rec=new SR();rec.lang="es-CO";rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=3;let fin="",sil=null,any=false,alts=[];
   /* termina cuando dejas de hablar ~1.6 s (o a los 7 s si no dijiste nada), en vez de cortarse al primer silencio corto */
   const arm=ms=>{clearTimeout(sil);sil=setTimeout(()=>{try{rec.stop()}catch(x){}},ms)};arm(7000);
-  rec.onresult=e=>{any=true;let t="";for(let i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=e.results[i][0].transcript+" "}live(fin+t);arm(1600)};
+  rec.onresult=e=>{any=true;let t="";for(let i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal){const R=e.results[i],pre=fin;fin+=R[0].transcript+" ";for(let j=1;j<Math.min(R.length,3);j++)alts.push((pre+R[j].transcript).trim())}}live(fin+t);arm(1600)};
   rec.onerror=e=>{if(e.error==="not-allowed"&&convo){convo=false;btn&&btn.classList.remove("convo")}if(e.error==="not-allowed")X.toast("Permite el micrófono para hablarle a Arte (candado de la barra de direcciones).")};
-  rec.onend=()=>{clearTimeout(sil);listening=false;paintBtn();live("");const q=fin.trim();if(q)ask(q,silent);else if(convo)convoNext();else startWake()};
+  rec.onend=()=>{clearTimeout(sil);listening=false;paintBtn();live("");const q=fin.trim();if(q)ask(q,silent,alts);else if(convo)convoNext();else startWake()};
   try{speechSynthesis.cancel()}catch(e){}listening=true;paintBtn();if(!silent)open();else bubble("Te escucho…");try{rec.start()}catch(e){listening=false;paintBtn()}}
 /* "Oye Arte": escucha continua en segundo plano que solo reacciona a la palabra clave */
 /* acepta cómo suele entenderlo el reconocedor cuando hablas normal: "oye arte", "oyarte", "hoy arte", "olle arte", "hey arte", "o arte"… */
 const WAKE=/(?:^|\s)(?:oye|oie|olle|oyes|hoy|oy|hey|ey|hei|hola|o|ok|okay)\s*,?\s*(?:arte|harte|arté|arthe|artes)\b[\s,.:¡!¿?]*(.*)|(?:^|\s)(?:oyarte|oiarte|ollarte|heyarte)\b[\s,.:¡!¿?]*(.*)/i;
 let woke=false,wokeT=null,wokeQ="";
-function wakeHit(q){clearTimeout(wokeT);woke=false;stopWake();q=(q||"").trim();if(q.length>2)ask(q,true);else{say("Dime");setTimeout(()=>listen(true),600)}}
+function wakeHit(q,al){clearTimeout(wokeT);woke=false;stopWake();q=(q||"").trim();if(q.length>2)ask(q,true,al);else{say("Dime");setTimeout(()=>listen(true),600)}}
 function startWake(){if(!SR||!cfg().oye||wake||listening||convo||document.hidden)return;try{wake=new SR();wake.lang="es-CO";wake.continuous=true;wake.interimResults=true;wake.maxAlternatives=5;
   wake.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];let m=null;for(let j=0;j<r.length&&!m;j++)m=(r[j].transcript||"").toLowerCase().match(WAKE);if(!m)continue;
     const q=(m[1]||m[2]||"").trim();
-    if(r.isFinal){wakeHit(q);return}
+    if(r.isFinal){const al=[];for(let j=0;j<r.length;j++){const mm=(r[j].transcript||"").toLowerCase().match(WAKE);const qq=mm&&(mm[1]||mm[2]||"").trim();if(qq&&qq!==q.toLowerCase()&&!al.includes(qq))al.push(qq)}wakeHit(q,al.slice(0,3));return}
     /* lo oyó a medias: se ilumina ya y espera un momento a que termines la frase */
     wokeQ=q;if(!woke){woke=true;paintBtn()}clearTimeout(wokeT);wokeT=setTimeout(()=>{if(woke)wakeHit(wokeQ)},1500)}};
   wake.onend=()=>{wake=null;setTimeout(startWake,600)};wake.onerror=()=>{};wake.start();paintBtn()}catch(e){wake=null}}
@@ -158,11 +158,11 @@ function convoNext(){if(!convo)return;const go=()=>{if(!convo||listening||busy)r
 function setConvo(on){convo=!!on;btn&&btn.classList.toggle("convo",convo);if(pan){const b=pan.querySelector('[data-a="convo"]');b&&b.classList.toggle("on",convo)}paintBtn();
   if(convo){stopWake();bubble("💬 Modo conversación: te escucho después de cada respuesta. Di \"Listo Arte, terminamos\" para pausar.",6000);say("Modo conversación activado. Te escucho.");convoNext()}
   else{try{rec&&listening&&rec.abort()}catch(e){}bubble("Conversación en pausa. Di \"Oye Arte\" cuando me necesites.",4500);say("Listo, quedo en pausa.");setTimeout(startWake,1500)}}
-async function ask(q,silent){if(convo&&CONVO_OFF.test(q)){add("yo",q);setConvo(false);return}if(!convo&&CONVO_ON.test(q)&&q.replace(CONVO_ON,"").replace(/[\s,.!¡¿?]|activa(r)?|pon(er|me)?|el|en|arte|oye/gi,"").length<3){add("yo",q);setConvo(true);return}
+async function ask(q,silent,alts){if(convo&&CONVO_OFF.test(q)){add("yo",q);setConvo(false);return}if(!convo&&CONVO_ON.test(q)&&q.replace(CONVO_ON,"").replace(/[\s,.!¡¿?]|activa(r)?|pon(er|me)?|el|en|arte|oye/gi,"").length<3){add("yo",q);setConvo(true);return}
   if(busy)return;busy=true;paintBtn();if(!silent)open();add("yo",q);thinking(true);if(silent)bubble("🎙 "+q);
   const deep=/analiza|análisis|qué ves|que ves|cómo ves|como ves|explica|tendencia|qué opinas|que opinas/i.test(q);
   /* el estado actual del gráfico va pegado a tu pedido (solo en este turno) */
-  const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido]\n${q}`});let final="";
+  const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido${alts?" — dictado por voz":""}]\n${q}${alts&&alts.length?`\n(El dictado también pudo oír: ${[...new Set(alts)].filter(x=>x&&x!==q).slice(0,3).map(x=>"«"+x+"»").join(" / ")})`:""}`});let final="";
   try{for(let step=0;step<8;step++){const j=await call(hist,deep);const C=j.content||[];hist.push({role:"assistant",content:C});
       const txt=C.filter(c=>c.type==="text").map(c=>c.text).join(" ").trim();if(txt)final=txt;
       const T=C.filter(c=>c.type==="tool_use");if(!T.length||j.stop_reason!=="tool_use")break;
