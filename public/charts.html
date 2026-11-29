@@ -1670,6 +1670,11 @@ html.light{--fl-sh:0 14px 36px -14px rgba(20,24,40,.28),0 1px 4px rgba(20,24,40,
 #top.tdragging .grow{outline:1px dashed color-mix(in srgb,var(--gold) 45%,transparent);outline-offset:-8px;border-radius:8px}
 #top .tsep-x{display:none!important}
 .mw-fav .mw-sep{width:1px;height:18px;background:var(--fl-bd);margin:0 4px;flex:none}.mw-fav [data-x="cmk"]{color:#22d3ee}.mw-fav [data-x="ct"]{color:#ff7fd4}
+/* panel Operar: la × de cerrar siempre a la vista (la etiqueta larga se recorta) */
+.trd-h{min-width:0;gap:6px!important}.trd-h>*{flex:none}.trd-h .trd-tag{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trd-h .sp{flex:1 1 0;min-width:0}.trd-h .trd-ic{flex:none}
+.trd-h [data-close]{width:28px;height:28px;border-radius:8px;font-size:18px;line-height:1;color:var(--fg)!important;background:color-mix(in srgb,var(--fg) 8%,transparent)!important}
+.trd-h [data-close]:hover{background:color-mix(in srgb,var(--bad) 18%,transparent)!important;color:var(--bad)!important}
 </style>
 </head>
 <body>
