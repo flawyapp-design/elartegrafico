@@ -1076,7 +1076,7 @@ function start(){
 
   $("#cfgb").onclick=e=>{e.stopPropagation();openSettings()};
   if(window.EAGN)EAGN.mount($("#ntb"));
-  organizeTop();
+  organizeTop();setTimeout(topCustom,0);
   /* celular: vista ordenada tipo MT5 (barra de pestañas abajo). En el PC no hace nada. */
   if(window.EAGMobile)try{window.EAGMobile.init({SAVE,save,toast,isPhone:DEV==="cel"})}catch(e){console.warn(e)}
   $("#alb").onclick=e=>{e.stopPropagation();if(LOCK.alerts)return upsell("Las alertas de precio");openSettings("alertas")};
@@ -1590,6 +1590,26 @@ function start(){
   document.addEventListener("dragstart",e=>{if(!editable(e.target))e.preventDefault()});
   document.addEventListener("contextmenu",e=>{if(!editable(e.target))e.preventDefault()});
   /* ---------- barra superior ordenada: grupos con separador y lo menos usado en "Más" (cada cosa se puede fijar a la barra) ---------- */
+  /* ---------- barra superior personalizable: mantén presionado cualquier botón y arrástralo; se acomoda y se guarda ---------- */
+  const topKey=c=>c.id?c.id:c.classList.contains("lay")?"lay":c.classList.contains("grow")?"grow":c.classList.contains("who")?"who":c.classList.contains("brand")?"brand":null;
+  function topRestore(){const top=$("#top");if(!top||!Array.isArray(SAVE.topOrder))return;const O=SAVE.topOrder;
+    const kids=[...top.children],known=kids.filter(c=>{const k=topKey(c);return k&&O.includes(k)});const slots=known.map(c=>kids.indexOf(c));
+    const sorted=known.slice().sort((a,b)=>O.indexOf(topKey(a))-O.indexOf(topKey(b)));
+    /* se reconstruye el orden: los que guardaste en tu orden, el resto (separadores, nuevos) en su lugar */
+    const out=kids.slice();slots.forEach((pos,i)=>{out[pos]=sorted[i]});out.forEach(c=>top.appendChild(c));top.querySelectorAll(".tsep").forEach(sp=>{const pv=sp.previousElementSibling;if(!pv||pv.classList.contains("tsep")||pv.classList.contains("grow"))sp.classList.add("tsep-x");else sp.classList.remove("tsep-x")})}
+  function topCustom(){const top=$("#top");if(!top||top.dataset.cust||DEV==="cel")return;top.dataset.cust="1";topRestore();
+    let st=null,tm=0,drag=null,moved=false;
+    const grab=t=>{let c=t;while(c&&c.parentElement!==top){if(c.parentElement&&c.parentElement.id==="expins")return c.parentElement;c=c.parentElement}if(!c)return null;const k=topKey(c);if(!k||["brand","grow","who","tpark"].includes(k)||c.classList.contains("tsep"))return null;return c};
+    top.addEventListener("pointerdown",e=>{if(e.button!==0||e.pointerType==="touch"&&DEV==="cel")return;const c=grab(e.target);if(!c)return;st={x:e.clientX,y:e.clientY,c,id:e.pointerId};moved=false;
+      clearTimeout(tm);tm=setTimeout(()=>{if(!st)return;drag=st.c;drag.classList.add("tdrag");top.classList.add("tdragging");try{top.setPointerCapture(st.id)}catch(x){}toast("Mueve el botón a donde lo quieras y suéltalo.")},380)});
+    top.addEventListener("pointermove",e=>{if(!st)return;if(!drag){if(Math.hypot(e.clientX-st.x,e.clientY-st.y)>8){clearTimeout(tm);st=null}return}e.preventDefault();moved=true;
+      const kids=[...top.children].filter(c=>c!==drag&&c.offsetParent!==null&&!c.classList.contains("tsep")&&topKey(c)!=="tpark"&&topKey(c)!=="brand");
+      let before=null;for(const c of kids){const r=c.getBoundingClientRect();if(e.clientX<r.left+r.width/2){before=c;break}}
+      const park=$("#tpark");if(before){if(drag.nextElementSibling!==before)top.insertBefore(drag,before)}else if(park&&drag.nextElementSibling!==park)top.insertBefore(drag,park)});
+    const end=()=>{clearTimeout(tm);if(drag){drag.classList.remove("tdrag");top.classList.remove("tdragging");if(moved){SAVE.topOrder=[...top.children].map(topKey).filter(Boolean);save();topRestore();
+        const kill=ev=>{ev.stopPropagation();ev.preventDefault()};top.addEventListener("click",kill,{capture:true,once:true});setTimeout(()=>top.removeEventListener("click",kill,{capture:true}),300)}}drag=null;st=null};
+    top.addEventListener("pointerup",end);top.addEventListener("pointercancel",end)}
+  window.__topReset=()=>{delete SAVE.topOrder;save();location.reload()};
   function organizeTop(){const top=$("#top");if(!top||top.dataset.org)return;top.dataset.org="1";
     /* láser, gráfico flotante, Modo Clase, espejo, término de hora y swap viven en ✦ Exclusivas (allá se fijan con 📌) */
     const X=[["instb","Instalar como app","EAG Charts en tu escritorio o celular"],["fsb","Pantalla completa","Toda la plataforma sin bordes"]];
@@ -1608,6 +1628,7 @@ function start(){
     const paintMenu=()=>{menu.innerHTML=`<div class="tmh">Herramientas ${narrow?"":"<small>📌 = verla en la barra</small>"}</div>`+X.map(([id,n,d])=>{const b=g(id)||menu.querySelector("#"+id);if(!b)return"";
         const hid=b.hidden&&id!=="fsb";return hid?"":`<div class="tmr" data-id="${id}"><button class="tgo" data-go="${id}">${b.querySelector("svg")?b.querySelector("svg").outerHTML:""}<span><b>${n}</b><small>${d}</small></span></button>${narrow?"":`<button class="tpin${SAVE.topPins.includes(id)?" on":""}" data-pin="${id}" title="${SAVE.topPins.includes(id)?"Quitar de la barra":"Fijar en la barra"}">📌</button>`}</div>`}).join("");
       if(DEV==="cel"&&SAVE.m5off){menu.insertAdjacentHTML("beforeend",`<div class="tmr"><button class="tgo" data-m5on><span style="font-size:18px">📱</span><span><b>Modo celular</b><small>Vista ordenada con pestañas abajo</small></span></button></div>`);menu.querySelector("[data-m5on]").onclick=()=>{window.EAGMobile&&window.EAGMobile.enable()}}
+      if(SAVE.topOrder&&!narrow){menu.insertAdjacentHTML("beforeend",`<div class="tmr"><button class="tgo" data-topreset><span style="font-size:16px">↺</span><span><b>Orden original de la barra</b><small>Deshace cómo acomodaste los botones de arriba</small></span></button></div>`);menu.querySelector("[data-topreset]").onclick=()=>{menu.hidden=true;window.__topReset()}}
       {const u=API.profile&&API.profile()||{};menu.insertAdjacentHTML("beforeend",`<div class="tmr tses"><button class="tgo" data-logout><span style="font-size:17px">⎋</span><span><b>Cerrar sesión</b><small>${esc(u.username||"")}${u.username?" · ":""}vuelves a ingresar aquí mismo</small></span></button></div>`);
         menu.querySelector("[data-logout]").onclick=()=>{menu.hidden=true;window.__chartsLogout()}}
       menu.insertAdjacentHTML("afterbegin",`<div class="tmr tex"><button class="tgo" data-exo><span class="tex-i">✦</span><span><b>Funciones exclusivas</b><small>Espejo, término de hora, láser, clase, swap y más</small></span></button></div>`);

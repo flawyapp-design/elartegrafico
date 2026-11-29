@@ -1665,6 +1665,10 @@ html.light{--fl-sh:0 14px 36px -14px rgba(20,24,40,.28),0 1px 4px rgba(20,24,40,
 .mw-fav button:hover{background:var(--gbg);color:var(--gold2)}.mw-fav button.on{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#17120a}
 .mw-fav .mw-fh{margin-left:auto;padding-left:8px;font-size:11px;color:var(--mut);white-space:nowrap}
 .mir-win.min .mw-fav{display:none!important}.mir-win.nw .mw-fh{display:none}
+#top .tdrag{position:relative;z-index:5;transform:translateY(-1px) scale(1.06);box-shadow:0 0 0 2px var(--gold),0 10px 24px -6px color-mix(in srgb,var(--gold) 60%,transparent)!important;cursor:grabbing!important;transition:transform .12s}
+#top.tdragging{cursor:grabbing}#top.tdragging>*:not(.tdrag):not(.brand){transition:transform .15s}
+#top.tdragging .grow{outline:1px dashed color-mix(in srgb,var(--gold) 45%,transparent);outline-offset:-8px;border-radius:8px}
+#top .tsep-x{display:none!important}
 </style>
 </head>
 <body>
