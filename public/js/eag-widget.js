@@ -766,7 +766,25 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     const a=L[Math.max(0,r.realFrom)].timestamp;if(pinTs&&pinTs>=a)return pinTs;return pinTs=null}catch(e){return null}}
   function centerOn(ts){pinTs=ts;try{const L=chart.getDataList();if(!L.length)return;let i=L.findIndex(k=>k.timestamp>=ts);if(i<0)i=L.length-1;
     chart.scrollToDataIndex(i,0);for(let n=0;n<3;n++){const r=chart.getVisibleRange(),mid=(r.realFrom+r.realTo)/2,d=(i-mid)*chart.getBarSpace();if(Math.abs(d)<chart.getBarSpace())break;chart.scrollByDistance(-d,0)}}catch(e){}}
+  /* modo tramo (espejo): solo se cargan las velas de la zona elegida (con un margen), sin tiempo real ni historial completo.
+     Cambiar de temporalidad es un solo pedido pequeño: rápido y sin gastar recursos. */
+  let RANGE=null;
+  async function loadRange(){const g=++gen;ready=false;noMore=true;
+    if(subKey){o.datafeed.unsubscribe(subKey.s,subKey.p);subKey=null}
+    bulk=true;try{chart.clearData()}catch(e){}bulk=false;applyDec();paintBar();
+    const ms=msOf(per),span=Math.max(RANGE.t1-RANGE.t0,ms),pad=Math.max(span*.35,ms*12),from=RANGE.t0-pad,to=Math.min(Date.now(),RANGE.t1+pad);
+    let list=[];try{list=await o.datafeed.getHistoryKLineData(sym,per,from,to)}catch(e){}if(g!==gen)return;
+    /* si el tramo no cupo en un pedido (p. ej. muchas velas de 1m), se completa hacia atrás */
+    for(let n=0;n<5&&list&&list.length&&list[0].timestamp>from+ms;n++){let more=[];try{more=await o.datafeed.getHistoryKLineData(sym,per,from,list[0].timestamp-1)}catch(e){break}if(g!==gen)return;more=(more||[]).filter(k=>k.timestamp<list[0].timestamp);if(!more.length)break;list=more.concat(list)}
+    const seen=new Set();list=(list||[]).filter(k=>k.timestamp>=from-ms&&k.timestamp<=to&&!seen.has(k.timestamp)&&seen.add(k.timestamp)).sort((x,y)=>x.timestamp-y.timestamp);
+    XF=xfNow();RAW=list.slice();chart.applyNewData(viewOf(list),false);autoScale();ready=true;applyStyles();offR=null;fixOffR(true);restoreDrawings();
+    /* encuadra la zona completa */
+    await new Promise(r=>setTimeout(r,30));if(g!==gen)return;const L=chart.getDataList();if(!L.length)return;
+    let i0=L.findIndex(k=>k.timestamp>=RANGE.t0),i1=L.findIndex(k=>k.timestamp>=RANGE.t1);if(i0<0)i0=0;if(i1<0)i1=L.length-1;
+    const n=Math.max(6,i1-i0+1),W=chartEl.clientWidth-(typeof axW==="number"?axW:60);chart.setBarSpace(Math.max(1,Math.min(70,W/(n*1.25))));
+    await new Promise(r=>setTimeout(r,20));if(g===gen)centerOn(L[Math.round((i0+i1)/2)].timestamp);o.onRangeLoaded&&o.onRangeLoaded(L.length)}
   async function loadData(anchor){
+    if(RANGE)return loadRange();
     const g=++gen;ready=false;noMore=false;
     if(subKey){o.datafeed.unsubscribe(subKey.s,subKey.p);subKey=null}
     bulk=true;try{chart.clearData()}catch(e){}bulk=false;applyDec();
@@ -789,7 +807,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
       setTimeout(()=>{if(g===gen)centerOn(anchor)},30)}
   }
   chart.setLoadDataCallback(async({type,data,callback})=>{
-    if(type!=="forward"||!data){callback([],false);return}
+    if(type!=="forward"||!data||RANGE){callback([],false);return}
     const g=gen,to=data.timestamp-1,from=to-msOf(per)*990;
     if(noMore){callback([],false);return}
     const raw=await o.datafeed.getHistoryKLineData(sym,per,from,to);
@@ -1904,7 +1922,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   ind.main.forEach(n=>addInd(n,"main",true));const subs=Object.keys(ind.sub);ind.sub={};subs.forEach(n=>addInd(n,"sub",true));
   loadData();
 
-  return{markTool:on=>on===undefined?(ctOn&&ctMode==="mark"):closeTool(on,"mark"),setDbMin:on=>setDbMin(on,false),rawData:()=>RAW.slice(),closeTool:on=>on===undefined?(ctOn&&ctMode==="close"):closeTool(on,"close"),
+  return{setRange:r=>{const n=r&&r.t0&&r.t1?{t0:r.t0,t1:r.t1}:null;if(JSON.stringify(n)===JSON.stringify(RANGE)&&n)return;RANGE=n;loadData()},inRange:()=>!!RANGE,markTool:on=>on===undefined?(ctOn&&ctMode==="mark"):closeTool(on,"mark"),setDbMin:on=>setDbMin(on,false),rawData:()=>RAW.slice(),closeTool:on=>on===undefined?(ctOn&&ctMode==="close"):closeTool(on,"close"),
     pickArea:(cb,noZoom)=>zoomTool(true,cb,noZoom),picking:()=>!!(zoomOn&&pickCb),cancelPick:()=>zoomTool(false),
     /* muestra exactamente ese tramo de tiempo. Si es más viejo que lo cargado, trae velas más antiguas POR PARTES y las agrega
        (sin borrar el gráfico ni recargar todo), así no se traba ni salta al presente. opts.noLoad: solo encuadra con lo que ya hay */

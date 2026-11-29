@@ -751,19 +751,8 @@ function start(){
     else{requestAnimationFrame(()=>mirBack(3));toast("🪞 Espejo abierto.")}}
   /* pone una zona como espejo: la ventana muestra ese tramo y la marca con un recuadro */
   async function mirSetZone(z,fit){if(!MIR)return;MIR.zone=z;window.__mz=z;mirTx();
-    if(fit){/* espera a que lleguen las velas de la nueva temporalidad y encuadra justo la zona (alejando o acercando) */
-      const kc=MIR.kc,want=()=>{try{const P=kc.getPeriod();return P.multiplier*({minute:6e4,hour:36e5,day:864e5,week:6048e5}[P.timespan]||0)}catch(e){return 0}};
-      for(let i=0;i<60&&MIR&&MIR.zone===z;i++){const L=kc.chart.getDataList(),ms=want();if(!(kc.busy&&kc.busy())&&L.length>5&&(!ms||Math.abs((L[L.length-2].timestamp-L[L.length-3].timestamp)-ms)<ms*0.5))break;await new Promise(r=>setTimeout(r,150))}
-      if(!MIR||MIR.zone!==z)return;
-      /* aviso mientras trae velas viejas: "Buscando tu zona…" */
-      const sum=MIR.w.querySelector("[data-sum]"),old=sum&&sum.innerHTML;let shown=false;MIR.fitting=true;
-      try{await MIR.kc.fitRange(z.t0,z.t1,{onProgress:n=>{if(!MIR||!sum)return;shown=true;sum.hidden=false;sum.innerHTML=`<b>🔎 Buscando tu zona en ${MIR.kc.getPeriod().text}…</b> <span>trayendo velas más antiguas (${n})</span>`}})}catch(e){}
-      if(!MIR)return;MIR.fitting=false;if(shown&&sum){sum.innerHTML=old||"";MIR.tkey="";mirTouches(true)}
-      /* vigila unos segundos: si la carga del historial (o la temporalidad nueva) movió la vista y la zona quedó fuera, la vuelve a encuadrar; se detiene si tú mueves el espejo */
-      const gen=(MIR.fitGen=(MIR.fitGen||0)+1);let touched=false;const stop=()=>{touched=true};MIR.w.addEventListener("pointerdown",stop,{once:true,capture:true});MIR.w.addEventListener("wheel",stop,{once:true,capture:true,passive:true});
-      for(let n=0;n<10;n++){await new Promise(r=>setTimeout(r,350));if(!MIR||MIR.zone!==z||MIR.fitGen!==gen||touched)break;
-        try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange();const a=L[Math.max(0,Math.floor(r.realFrom))],b=L[Math.min(L.length-1,Math.ceil(r.realTo)-1)];
-          if(!MIR.fitting&&(!a||!b||z.t0<a.timestamp||z.t1>b.timestamp+1))await MIR.kc.fitRange(z.t0,z.t1,{noLoad:true})}catch(e){}}}
+    /* el espejo carga SOLO las velas de tu zona (con un margen): cambiar de temporalidad es un pedido pequeño y la zona queda siempre encuadrada */
+    try{MIR.kc.setRange({t0:z.t0,t1:z.t1})}catch(e){}
     MIR.kc.setGuest({z:[{name:"eagRect",points:[{timestamp:z.t0,value:z.hi},{timestamp:z.t1,value:z.lo}],extendData:{fill:"rgba(226,181,92,.06)",noAxis:true,noEv:true},styles:{rect:{color:"rgba(226,181,92,.06)",borderColor:"rgba(226,181,92,.7)",borderStyle:"dashed"}}}]},"mirZ");
     MIR.lv={lo:z.lo,hi:z.hi,src:"zona"};mirTouches(true);mirPaintBtns();mirGhost(true)}
   function mirOff(){if(!MIR)return;const m=MIR;MIR=null;setTimeout(mirTx,0);clearInterval(m.T);cancelAnimationFrame(m.raf);try{m.unMove&&m.unMove();m.ro&&m.ro.disconnect();window.klinecharts&&window.klinecharts.dispose(m.kc.chart)}catch(e){}
@@ -788,7 +777,7 @@ function start(){
     w.querySelector('[data-a="x"]').onclick=mirOff;
     w.querySelector('[data-a="back"]').onclick=()=>mirBack(1);
     w.querySelector('[data-a="last"]').onclick=()=>mirLast();
-    w.querySelector('[data-a="zone"]').onclick=()=>{if(MIR.zone){MIR.zone=null;MIR.kc.setGuest({},"mirZ");mirPaintBtns();mirGhost(true);toast("Zona del espejo quitada.");return}
+    w.querySelector('[data-a="zone"]').onclick=()=>{if(MIR.zone){MIR.zone=null;try{MIR.kc.setRange(null)}catch(e){}MIR.kc.setGuest({},"mirZ");mirPaintBtns();mirGhost(true);toast("Zona del espejo quitada.");return}
       try{MIR.kc.pickArea(z=>{if(!MIR)return;mirSetZone(z,false);toast("⬚ Zona del espejo elegida.")})}catch(e){}};
     w.querySelector('[data-a="tf"]').onclick=e=>{e.stopPropagation();const P={kc:MIR.kc};pop.hidden||pop.dataset.for!=="tf"?openTF(P,e.currentTarget):closePop()};
     w.querySelector('[data-a="clean"]').onclick=()=>{SAVE.mirClean=SAVE.mirClean!==true;save();w.classList.toggle("clean",SAVE.mirClean);try{MIR.kc.restyle();MIR.kc.chart.resize()}catch(e){}mirPaintBtns();toast(SAVE.mirClean?"✦ Espejo limpio: sin precio ni hora.":"Espejo con precio y hora.")};
@@ -843,11 +832,11 @@ function start(){
       const ML=M.kc.chart.getDataList();if(!ML.length)return;const n=i1-i0+1,start=ML.length-n;const key=[i0,i1,ML.length].join("|");if(!force&&key===MIR.gKey)return;MIR.gKey=key;
       M.kc.setGuest({g:[{name:"eagGhost",points:[{timestamp:ML[Math.max(0,start)].timestamp,value:ML[ML.length-1].close}],extendData:{c:C,i0:start,n}}]},"mirG")}catch(e){}}
   function mirTick(){if(!MIR||document.hidden)return;const M=mirMain();let ns,nt,ps,pt;try{ns=M.kc.getSymbol().ticker;nt=M.kc.getPeriod().text;ps=MIR.kc.getSymbol().ticker;pt=MIR.kc.getPeriod().text}catch(e){return}
-    if(ns!==MIR.sym){MIR.sym=ns;MIR.tf=nt;MIR.ptf=nt;MIR.ownTf=false;MIR.zone=null;MIR.lv=null;try{MIR.kc.setSymbol(findInfo(ns),perFind(nt));MIR.kc.setGuest({},"mirZ")}catch(e){}mirPaintBtns();setTimeout(()=>mirBack(3),1100);return}
+    if(ns!==MIR.sym){MIR.sym=ns;MIR.tf=nt;MIR.ptf=nt;MIR.ownTf=false;MIR.zone=null;MIR.lv=null;try{if(MIR.kc.inRange())MIR.kc.setRange(null);MIR.kc.setSymbol(findInfo(ns),perFind(nt));MIR.kc.setGuest({},"mirZ")}catch(e){}mirPaintBtns();setTimeout(()=>mirBack(3),1100);return}
     if(nt!==MIR.tf){MIR.tf=nt;if(!MIR.ownTf){try{MIR.kc.setPeriod(perFind(nt))}catch(e){}}return}
     /* la temporalidad del espejo cambió (sola o porque la cambiaste dentro): vuelve a mostrar la zona marcada */
     {const tb=MIR.w.querySelector('[data-a="tf"]');if(tb&&tb.textContent!==pt)tb.textContent=pt}
-    if(pt!==MIR.ptf){MIR.ptf=pt;mirTx();if(pt!==MIR.tf)MIR.ownTf=true;else MIR.ownTf=false;const z=MIR.zone;if(z)setTimeout(()=>{if(MIR&&MIR.zone===z)mirSetZone(z,true)},120);else setTimeout(()=>mirBack(3),1100);return}
+    if(pt!==MIR.ptf){MIR.ptf=pt;mirTx();if(pt!==MIR.tf)MIR.ownTf=true;else MIR.ownTf=false;const z=MIR.zone;if(z){MIR.tkey="";setTimeout(()=>{if(MIR&&MIR.zone===z)mirTouches(true)},1200)}else setTimeout(()=>mirBack(3),1100);return}
     try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange();const a=L[Math.max(0,Math.floor(r.realFrom))],b=L[Math.min(L.length-1,Math.ceil(r.realTo)-1)];
       const f=t=>new Date(t).toLocaleDateString("es-CO",{day:"numeric",month:"short"})+(/[mH]$/.test(pt)?" "+new Date(t).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):"");
       const sp=MIR.w.querySelector("[data-rng]");if(sp&&a&&b&&MIR.rk!==a.timestamp+"|"+b.timestamp+pt&&(MIR.rk=a.timestamp+"|"+b.timestamp+pt))sp.textContent=`Pasado · ${f(a.timestamp)} – ${f(b.timestamp)}${MIR.ownTf?" · "+pt:""}`}catch(e){}
