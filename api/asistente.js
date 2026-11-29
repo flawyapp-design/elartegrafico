@@ -148,8 +148,39 @@ module.exports = async (req, res) => {
   const starts = []; for (let i = 0; i < Math.max(0, cur); i++) if (isStart(all[i])) starts.push(i);
   const from = cur < 0 ? 0 : starts.length > 6 ? starts[starts.length - 6] : (starts[0] != null ? starts[0] : cur);
   const strip = m => m.role === "assistant" && Array.isArray(m.content) ? Object.assign({}, m, { content: m.content.filter(c => c.type !== "thinking" && c.type !== "redacted_thinking") }) : m;
-  const msgs = all.slice(from).map((m, i) => from + i < cur ? strip(m) : m).filter(m => !(m.role === "assistant" && Array.isArray(m.content) && !m.content.length));
+  let msgs = all.slice(from).map((m, i) => from + i < cur ? strip(m) : m).filter(m => !(m.role === "assistant" && Array.isArray(m.content) && !m.content.length));
   if (!msgs.length) return res.status(400).json({ error: "Sin mensaje" });
+  /* repara historiales rotos (una orden que se cortó dejó acciones sin resultado): cada tool_use queda con su tool_result
+     y no quedan resultados huérfanos ni dos mensajes seguidos del mismo rol */
+  const fixed = [];
+  for (let i = 0; i < msgs.length; i++) {
+    let m = msgs[i];
+    if (m.role === "user" && Array.isArray(m.content)) {
+      const prev = fixed[fixed.length - 1], ids = new Set(prev && prev.role === "assistant" && Array.isArray(prev.content) ? prev.content.filter(c => c.type === "tool_use").map(c => c.id) : []);
+      const c2 = m.content.filter(c => c.type !== "tool_result" || ids.has(c.tool_use_id)); if (!c2.length) continue; m = Object.assign({}, m, { content: c2 });
+    }
+    if (m.role === "assistant" && Array.isArray(m.content)) {
+      const ids = m.content.filter(c => c.type === "tool_use").map(c => c.id), nx = msgs[i + 1];
+      if (ids.length) {
+        const have = new Set(nx && nx.role === "user" && Array.isArray(nx.content) ? nx.content.filter(c => c.type === "tool_result").map(c => c.tool_use_id) : []);
+        const miss = ids.filter(id => !have.has(id));
+        if (miss.length) {
+          fixed.push(m);
+          const add = miss.map(id => ({ type: "tool_result", tool_use_id: id, content: "Interrumpido (no se ejecutó)." }));
+          if (nx && nx.role === "user") { msgs[i + 1] = Object.assign({}, nx, { content: add.concat(Array.isArray(nx.content) ? nx.content : [{ type: "text", text: String(nx.content) }]) }); }
+          else fixed.push({ role: "user", content: add });
+          continue;
+        }
+      }
+    }
+    const last = fixed[fixed.length - 1];
+    if (last && last.role === m.role) {
+      const A = x => Array.isArray(x.content) ? x.content : [{ type: "text", text: String(x.content) }];
+      fixed[fixed.length - 1] = { role: m.role, content: A(last).concat(A(m)) };
+    } else fixed.push(m);
+  }
+  msgs.length = 0; fixed.forEach(m => msgs.push(m));
+  while (msgs.length && msgs[0].role !== "user") msgs.shift();
   /* el estado del gráfico viaja DENTRO del mensaje del usuario (no en el system): así el system nunca cambia
      y los bloques de razonamiento de la conversación siguen siendo válidos entre llamadas */
   const deep = !!b.analisis;

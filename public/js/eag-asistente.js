@@ -267,6 +267,8 @@ async function ask(q,silent,alts){if(convo&&CONVO_OFF.test(q)){add("yo",q);setCo
   catch(e){add("err",e.message);say("No pude conectarme: "+e.message);if(silent)bubble("⚠ "+e.message,6000)}
   finally{thinking(false);busy=false;setTimeout(paintBtn,0);
     /* turno terminado: se deja solo el texto (sin razonamiento interno ni el estado viejo del gráfico) para el próximo pedido */
+    /* si la orden se cortó a mitad (error de red, etc.), cierra las acciones pendientes para no dañar las siguientes */
+    try{const lm=hist[hist.length-1];if(lm&&lm.role==="assistant"&&Array.isArray(lm.content)){const ids=lm.content.filter(c=>c.type==="tool_use").map(c=>c.id);if(ids.length)hist.push({role:"user",content:ids.map(id=>({type:"tool_result",tool_use_id:id,content:"Interrumpido."}))})}}catch(e){}
     try{if(hist[turn])hist[turn].content=q;hist=hist.map(m=>m.role==="assistant"&&Array.isArray(m.content)?{role:"assistant",content:m.content.filter(c=>c.type!=="thinking"&&c.type!=="redacted_thinking")}:m).filter(m=>!(m.role==="assistant"&&Array.isArray(m.content)&&!m.content.length))}catch(e){}if(hist.length>30)hist=hist.slice(-20);while(hist.length&&(hist[0].role!=="user"||typeof hist[0].content!=="string"))hist.shift();if(convo)convoNext();else if(fromVoice&&/\?\s*["»)]*\s*$/.test(final||""))followUp();else startWake()}}
 
 /* ---------- interfaz ---------- */
