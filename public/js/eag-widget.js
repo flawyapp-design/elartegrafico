@@ -185,7 +185,12 @@ function registerAll(){
       /* trazo nuevo: puntos relativos al primero (en velas y precio) → sigue la forma exacta al hacer zoom o mover el gráfico */
       if(Array.isArray(ex.rel)&&ex.rel.length>1&&yAxis&&barSpace&&barSpace.bar){const x0=coordinates[0].x,v0=overlay.points[0].value,b=barSpace.bar;
         cs=ex.rel.map(([dx,dv])=>({x:x0+dx*b,y:yAxis.convertToPixel(v0+dv)}))}
-      return[{type:"line",attrs:{coordinates:cs},styles:{color:ex.hl?hexA(ex.color||"#ffeb3b",.4):(ex.color||GOLD),size:ex.size||2,smooth:false}}]}});
+      const col=ex.hl?hexA(ex.color||"#ffeb3b",.4):(ex.color||GOLD),F=[];
+      /* al pasar el mouse (o seleccionado): el trazo se ilumina y salen las bolitas en sus puntas, así sabes que estás encima para moverlo o editarlo */
+      if(FOCUS(overlay)&&cs.length>1){const sz=(ex.size||2);F.push({type:"line",ignoreEvent:true,attrs:{coordinates:cs},styles:{color:hexA(ex.hl?(ex.color||"#ffeb3b"):(ex.color||GOLD),.28),size:sz+8,smooth:false}})}
+      F.push({type:"line",attrs:{coordinates:cs},styles:{color:col,size:ex.size||2,smooth:false}});
+      if(FOCUS(overlay)&&cs.length>1)[cs[0],cs[cs.length-1]].forEach(c=>F.push({type:"circle",ignoreEvent:true,attrs:{x:c.x,y:c.y,r:5},styles:{style:"stroke_fill",color:"#fff",borderColor:ex.hl?(ex.color||"#e2b55c"):(ex.color||GOLD),borderSize:2}}));
+      return F}});
   /* Medir: diferencia de precio, %, velas y tiempo */
   /* Modo espejo: velas fantasma (otra parte del gráfico dibujada transparente encima, mismo precio) */
   KC.registerOverlay({name:"eagGhost",totalStep:2,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
@@ -1057,9 +1062,11 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
       if(!(bs>0)||!isFinite(xc))return;
       const rel=sel.map((p,i)=>[+((p.x-xc)/bs).toFixed(3),+((conv[i]&&isFinite(conv[i].value)?conv[i].value:v0)-v0).toPrecision(8)]);
       const cl=conv[conv.length-1],points=[{timestamp:ts0,value:v0},{timestamp:tsOf(cl)||ts0,value:isFinite(cl.value)?cl.value:v0}];
-      const bs2=((o.getToolStyle&&o.getToolStyle("eagBrush"))||{}).ex||{};const id=makeOverlay({name:"eagBrush",points,extendData:brushHl?{color:bs2.hlColor||"#ffeb3b",size:14,hl:true,rel}:{color:bs2.color||GOLD,size:bs2.size||2,rel}},false);if(id){const v=ovs.get(id);v.done=true;v.points=points;persist()}};
+      const bs2=((o.getToolStyle&&o.getToolStyle("eagBrush"))||{}).ex||{};const id=makeOverlay({name:"eagBrush",points,extendData:brushHl?{color:bs2.hlColor||"#ffeb3b",size:14,hl:true,rel}:{color:bs2.color||GOLD,size:bs2.size||2,rel}},false);if(id){const v=ovs.get(id);v.done=true;v.points=points;persist()}
+      /* como las demás herramientas: al terminar el trazo se suelta el lápiz (salvo con el modo dibujo fijo), así al pasar el mouse por encima salen sus bolitas para moverlo o editarlo */
+      if(!stay)setTimeout(stopBrush,0)};
     brushEl.oncontextmenu=e=>{e.preventDefault();stopBrush()};
-    dbar.querySelector("[data-b]")&&dbar.querySelector("[data-b]").classList.add("act");o.onToast&&o.onToast("✏️ Pincel activo: dibuja o escribe sobre el gráfico. Esc o clic derecho para salir.")}
+    dbar.querySelector("[data-b]")&&dbar.querySelector("[data-b]").classList.add("act");o.onToast&&o.onToast(stay?"✏️ Pincel fijo: dibuja seguido. Esc o clic derecho para salir.":"✏️ Pincel: haz tu trazo. Para dibujar varios seguidos activa el modo dibujo fijo en la barra de la izquierda.")}
   function stopBrush(){if(!brushOn)return;brushOn=false;setTimeout(syncPan,0);if(brushEl){brushEl.remove();brushEl=null}dbar.querySelectorAll('.dt[data-k="eagBrush"],.dt[data-k="eagHighlighter"]').forEach(b=>b.classList.remove("act"))}
   /* celular: mientras dibujas o tienes un dibujo seleccionado, el gráfico no se mueve (así se coloca mejor con el dedo).
      PC (mouse): como en los charts de Deriv, un dibujo seleccionado NO bloquea el gráfico: se puede arrastrar y hacer zoom
