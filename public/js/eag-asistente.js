@@ -160,6 +160,22 @@ const FEAT={espejo:()=>window.__eagMirror.start(),termino_de_hora:()=>window.EAG
   ver_solo_dibujos:a=>{const k=X.active().kc;k.hideCandles(a==="apagar"?false:a==="activar"?true:!k.hideCandles())},modo_clase:()=>X.tap("clb"),laser:()=>X.tap("lzb"),replay:()=>X.tap("rpb")||X.tap("prob"),
   journal:()=>window.EAGJournal&&window.EAGJournal.toggle(true),marcador:()=>{const b=document.querySelector(".pane.act .wtrk")||document.querySelector(".wtrk");b&&b.click()},aviso_swap:()=>window.EAGSwap&&window.EAGSwap.open(null),
   exclusivas:()=>window.EAGExclusivas.open(),pantalla_completa:()=>X.tap("fsb")};
+/* ---------- análisis con datos reales (cualquier mercado y temporalidad, sin cambiar tu gráfico) ---------- */
+const GR={"1m":60,"2m":120,"3m":180,"5m":300,"10m":600,"15m":900,"30m":1800,"1h":3600,"2h":7200,"4h":14400,"8h":28800,"1d":86400};
+const tfKey=t=>{t=String(t||"").toLowerCase().replace(/\s/g,"");const m=t.match(/^([mhd])(\d+)$/);if(m)t=m[2]+m[1];return GR[t]?t:null};
+const hm=t=>new Date(t).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit",hour12:false});
+const dhm=t=>{const d=new Date(t),n=new Date();return(d.toDateString()===n.toDateString()?"":d.toLocaleDateString("es-CO",{day:"2-digit",month:"short"})+" ")+hm(t)};
+const med=A=>{if(!A.length)return 0;const B=A.slice().sort((x,y)=>x-y);return B[Math.floor(B.length/2)]};
+const avg=A=>A.length?A.reduce((x,y)=>x+y,0)/A.length:0;
+function curTk(){try{return X.active().kc.getSymbol().ticker}catch(e){return null}}
+function precOf(tk,L){try{const k=X.active().kc;if(k.getSymbol().ticker===tk)return k.getSymbol().pricePrecision||3}catch(e){}let d=2;(L||[]).slice(-50).forEach(c=>{const x=String(c.close).split(".")[1];if(x)d=Math.max(d,Math.min(5,x.length))});return d}
+/* velas: si es el mismo mercado y temporalidad del gráfico, usa las que ya están; si no, las pide */
+async function velas(tk,tf,n){tk=tk||curTk();const g=GR[tf];n=Math.max(1,Math.min(3000,Math.round(n||300)));
+  try{const k=X.active().kc;if(k.getSymbol().ticker===tk&&k.getPeriod().text===tf){const L=k.chart.getDataList();if(L.length>=Math.min(n,L.length)&&L.length>=n*.9)return L.slice(-n)}}catch(e){}
+  if(!X.candles)throw new Error("sin acceso a velas");return(await X.candles(tk,g,Math.min(n,1000)))||[]}
+function atr(L,p){p=p||14;const tr=[];for(let i=1;i<L.length;i++){const a=L[i],b=L[i-1];tr.push(Math.max(a.high-a.low,Math.abs(a.high-b.close),Math.abs(a.low-b.close)))}return avg(tr.slice(-p))}
+const kindOf=tk=>/BOOM/i.test(tk)?"boom":/CRASH/i.test(tk)?"crash":"otro";
+
 /* espera a que el gráfico termine de cargar (después de cambiar de mercado o temporalidad) */
 async function ready(k){for(let i=0;i<40;i++){try{if(k.chart.getDataList().length&&!(k.busy&&k.busy()))return true}catch(e){}await new Promise(r=>setTimeout(r,150))}return false}
 async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
@@ -179,6 +195,50 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
     if(/^(horizontalStraightLine|horizontalRayLine|priceLine|eagClose)$/.test(a.clave))pts.length=1;
     k.importDrawings([{name:a.clave,points:pts,extendData:a.texto?{text:a.texto}:undefined}]);return`${t[1]} dibujada${p2!=null?` entre ${Math.min(p1,p2)} y ${Math.max(p1,p2)}`:` en ${p1}`}.`}
   case"aprender_alias":{const d=String(a.dice||"").toLowerCase().trim(),m=String(a.significa||"").trim();if(!d||!m)return"Faltan datos.";const C=cfg();C.alias[d]=m;X.save();return`Aprendido: "${d}" es ${m}.`}
+  case"spikes":{const tk=String(a.mercado||curTk()||"").toUpperCase(),tf=tfKey(a.temporalidad)||"1m",kd=kindOf(tk);if(kd==="otro"&&!a.direccion)return"Los spikes son de Boom y Crash. Di la dirección (arriba/abajo) si es otro mercado.";
+    const L=await velas(tk,tf,a.velas||(tf==="1m"?1000:500));if(L.length<30)return"No pude traer velas suficientes.";const P=precOf(tk,L),F=v=>(+v).toFixed(P);const up=a.direccion?a.direccion==="arriba":kd==="boom";
+    const body=L.map(c=>Math.abs(c.close-c.open)),mb=med(body)||1e-9,mv=L.map(c=>up?c.high-c.open:c.open-c.low);
+    const thr=Math.max(+a.minimo||0,mb*7,med(mv)*6);const S=[];
+    for(let i=0;i<L.length;i++){if(mv[i]>=thr){const c=L[i];if(S.length&&S[S.length-1].i===i-1){const p=S[S.length-1];p.sz+=mv[i];p.ext=up?Math.max(p.ext,c.high):Math.min(p.ext,c.low);continue}S.push({i,t:c.timestamp,sz:mv[i],from:c.open,ext:up?c.high:c.low,close:c.close})}}
+    const last=L[L.length-1],gms=GR[tf]*1000;if(!S.length)return`${tk} ${tf}: no hubo spikes en las últimas ${L.length} velas (${dhm(L[0].timestamp)} → ahora). Umbral usado: ${F(thr)} pts.`;
+    const iv=S.slice(1).map((x,j)=>x.i-S[j].i),sz=S.map(x=>x.sz),big=S.reduce((m,x)=>x.sz>m.sz?x:m,S[0]),ls=S[S.length-1];
+    const drift=[];for(let j=1;j<S.length;j++){const a0=S[j-1].i+1,b0=S[j].i-1;if(b0>a0)drift.push((L[b0].close-L[a0].open)/(b0-a0+1))}
+    const n=Math.max(1,Math.min(30,Math.round(a.lista||8)));
+    if(a.dibujar){try{const k=X.active().kc;if(k.getSymbol().ticker===tk){k.listOv().filter(d=>d.extendData&&d.extendData.spk).forEach(d=>k.removeOvId(d.id));
+      k.importDrawings(S.slice(-60).map(x=>({name:up?"arrowMarkUp":"arrowMarkDown",points:[{timestamp:x.t,value:up?x.from:x.from}],styles:{polygon:{color:"#f5c24b",borderColor:"#f5c24b"}},extendData:{spk:1}})))}}catch(e){}}
+    return`${tk} en ${tf}, ${L.length} velas (${dhm(L[0].timestamp)} → ${hm(last.timestamp)}). Spikes ${up?"hacia arriba":"hacia abajo"} (umbral ${F(thr)} pts):\n`+
+      `Total: ${S.length} · tamaño promedio ${F(avg(sz))} · mediana ${F(med(sz))} · el más grande ${F(big.sz)} a las ${dhm(big.t)}\n`+
+      (iv.length?`Cada cuánto: promedio ${avg(iv).toFixed(1)} velas (${Math.round(avg(iv)*gms/60000)} min) · mín ${Math.min(...iv)} · máx ${Math.max(...iv)} velas\n`:"")+
+      `Último spike: ${dhm(ls.t)}, de ${F(ls.from)} a ${F(ls.ext)} = ${F(ls.sz)} pts · hace ${L.length-1-ls.i} velas (${Math.round((Date.now()-ls.t)/60000)} min)\n`+
+      (drift.length?`Entre spikes el precio ${avg(drift)<0?"baja":"sube"} en promedio ${F(Math.abs(avg(drift)))} pts por vela\n`:"")+
+      `Últimos ${Math.min(n,S.length)}: `+S.slice(-n).reverse().map(x=>`${dhm(x.t)} ${F(x.sz)}`).join(" · ")+(a.dibujar?"\nLos marqué con flechas doradas.":"")}
+  case"estadisticas":{const tk=String(a.mercado||curTk()||"").toUpperCase(),tf=tfKey(a.temporalidad)||(X.active().kc.getPeriod().text)||"5m";const L=await velas(tk,tf,a.velas||100);if(L.length<15)return"Sin velas suficientes.";
+    const P=precOf(tk,L),F=v=>(+v).toFixed(P);let hi=L[0],lo=L[0];L.forEach(c=>{if(c.high>hi.high)hi=c;if(c.low<lo.low)lo=c});const px=L[L.length-1].close,R=hi.high-lo.low;
+    const bull=L.filter(c=>c.close>=c.open).length;
+    return`${tk} ${tf}, ${L.length} velas (${dhm(L[0].timestamp)} → ${hm(L[L.length-1].timestamp)}):\nMáximo ${F(hi.high)} (${dhm(hi.timestamp)}) · Mínimo ${F(lo.low)} (${dhm(lo.timestamp)}) · Rango ${F(R)} pts\n`+
+      `Precio ${F(px)} = ${R?Math.round((px-lo.low)/R*100):0}% del rango · cambio neto ${px-L[0].open>=0?"+":""}${F(px-L[0].open)} pts (${((px/L[0].open-1)*100).toFixed(2)}%)\n`+
+      `ATR 14: ${F(atr(L))} · cuerpo promedio ${F(avg(L.map(c=>Math.abs(c.close-c.open))))} · mecha promedio ${F(avg(L.map(c=>c.high-c.low)))} · ${Math.round(bull/L.length*100)}% velas alcistas`}
+  case"niveles":{const tk=String(a.mercado||curTk()||"").toUpperCase(),tf=tfKey(a.temporalidad)||(X.active().kc.getPeriod().text)||"5m";const L=await velas(tk,tf,a.velas||400);if(L.length<30)return"Sin velas suficientes.";
+    const P=precOf(tk,L),F=v=>(+v).toFixed(P),n=3,px=L[L.length-1].close,tol=Math.max(atr(L)*.35,px*1e-5);const piv=[];
+    for(let i=n;i<L.length-n;i++){let h=true,l=true;for(let j=1;j<=n;j++){if(!(L[i].high>=L[i-j].high&&L[i].high>=L[i+j].high))h=false;if(!(L[i].low<=L[i-j].low&&L[i].low<=L[i+j].low))l=false}if(h)piv.push({v:L[i].high,t:L[i].timestamp});if(l)piv.push({v:L[i].low,t:L[i].timestamp})}
+    piv.sort((x,y)=>x.v-y.v);const cl=[];piv.forEach(p=>{const c=cl[cl.length-1];if(c&&p.v-c.hi<=tol){c.p.push(p);c.hi=p.v}else cl.push({p:[p],hi:p.v})});
+    const lv=cl.filter(c=>c.p.length>=2).map(c=>({v:avg(c.p.map(x=>x.v)),n:c.p.length,t:Math.max(...c.p.map(x=>x.t))}));
+    const ab=lv.filter(x=>x.v>px).sort((x,y)=>x.v-y.v).slice(0,4),be=lv.filter(x=>x.v<=px).sort((x,y)=>y.v-x.v).slice(0,4);
+    if(a.dibujar){try{const k=X.active().kc;if(k.getSymbol().ticker===tk){k.listOv().filter(d=>d.extendData&&d.extendData.lvl).forEach(d=>k.removeOvId(d.id));const T=k.chart.getDataList();const t=T[T.length-1].timestamp;
+      k.importDrawings(ab.map(x=>({name:"horizontalStraightLine",points:[{timestamp:t,value:x.v}],styles:{line:{color:"#f23645",size:1,style:"dashed",dashedValue:[6,4]}},extendData:{lvl:1}})).concat(be.map(x=>({name:"horizontalStraightLine",points:[{timestamp:t,value:x.v}],styles:{line:{color:"#089981",size:1,style:"dashed",dashedValue:[6,4]}},extendData:{lvl:1}}))))}}catch(e){}}
+    const f=x=>`${F(x.v)} (${x.n} toques, último ${dhm(x.t)}, a ${F(Math.abs(x.v-px))} pts)`;
+    return`${tk} ${tf}, ${L.length} velas, precio ${F(px)}:\nResistencias arriba: ${ab.map(f).join(" · ")||"ninguna clara"}\nSoportes abajo: ${be.map(f).join(" · ")||"ninguno claro"}`+(a.dibujar?"\nLos puse como líneas punteadas (rojo resistencia, verde soporte).":"")}
+  case"velas":{const tk=String(a.mercado||curTk()||"").toUpperCase(),tf=tfKey(a.temporalidad)||"5m";const L=await velas(tk,tf,Math.min(200,a.cantidad||40));if(!L.length)return"Sin velas.";const P=precOf(tk,L),F=v=>(+v).toFixed(P);
+    return`${tk} ${tf} (hora · apertura máx mín cierre):\n`+L.map(c=>`${dhm(c.timestamp)} ${F(c.open)} ${F(c.high)} ${F(c.low)} ${F(c.close)}`).join("\n")}
+  case"medir":{const A=+a.precio_a,B=+a.precio_b;if(!isFinite(A)||!isFinite(B))return"Faltan los dos precios.";const d=B-A;return`De ${A} a ${B}: ${d>=0?"+":""}${(+d.toFixed(5))} pts (${(d/A*100).toFixed(3)}%).`}
+  case"termino_de_hora":{const E=window.EAGCierre;if(!E)return"No disponible.";const C=E.cfg();if(a.mascara)C.mask=a.mascara;if(a.fractal!=null)C.fr=Math.max(0,Math.min(5,Math.round(+a.fractal)));if(a.automatico!=null)C.auto=!!a.automatico;
+    if(a.cada&&["15m","30m","1H","4H","1D"].includes(a.cada))C.every=a.cada;if(a.mercados)C.where=a.mercados==="abiertos"?"open":"fav";X.save();
+    try{X.panes&&X.panes().forEach(p=>{try{p.kc.chart.scrollByDistance(1);p.kc.chart.scrollByDistance(-1)}catch(e){}})}catch(e){}
+    let r=`Término de hora: borrar ${({auto:"auto (Boom arriba, Crash abajo)",up:"arriba",down:"abajo",off:"no"})[C.mask]}, ${C.fr?`deja terminar el fractal (${C.fr} velas)`:"corta todo"}, automático ${C.auto?"cada "+C.every:"apagado"}.`;
+    if(a.marcar_ya){const o=await E.markNow(a.cada);r+=o.n?` Marqué el cierre de las ${hm(o.at)} en ${o.n} mercado(s).`:" No pude marcar el cierre ahora."}if(a.abrir_panel)E.open();return r}
+  case"gaps":{const G=window.EAGGaps;if(!G)return"No disponible.";const C=G.cfg();if(!C.on){C.on=true;X.save()}const tk=curTk();await G.scan(true);const L=(G._last()[tk]||[]);const P=precOf(tk,L),F=v=>(+v).toFixed(P);let px=0;try{const D=X.active().kc.chart.getDataList();px=D[D.length-1].close}catch(e){}
+    if(!L.length)return`${tk}: no hay gaps pendientes por rellenar en las temporalidades activas.`;const S=L.slice().sort((x,y)=>Math.abs((x.lo+x.hi)/2-px)-Math.abs((y.lo+y.hi)/2-px)).slice(0,8);
+    return`${tk}: ${L.length} gaps pendientes. Más cercanos al precio (${F(px)}):\n`+S.map(g=>`${g.tf||""} ${F(g.lo)}–${F(g.hi)} (${g.up?"abajo del precio":"arriba del precio"}, desde ${dhm(g.t)})`).join("\n")+"\nLos dejé marcados en el gráfico."}
   case"tendencia_emas":{await ready(k);const L=k.chart.getDataList();if(L.length<30)return"Sin velas suficientes.";const P=(Array.isArray(a.periodos)&&a.periodos.length?a.periodos:[20,50,200]).map(n=>Math.round(+n)).filter(n=>n>1&&n<=500).slice(0,5);
     const pr=(k.getSymbol()||{}).pricePrecision||3,F=v=>(+v).toFixed(pr),C=L.map(c=>c.close),last=C.length-1,px=C[last];
     const ema=n=>{if(C.length<n)return null;const kk=2/(n+1),out=new Array(C.length).fill(null);let e=C.slice(0,n).reduce((x,y)=>x+y,0)/n;out[n-1]=e;for(let i=n;i<C.length;i++){e=C[i]*kk+e*(1-kk);out[i]=e}return out};
@@ -267,7 +327,7 @@ function setConvo(on){convo=!!on;setTimeout(micSync,0);btn&&btn.classList.toggle
   else{try{rec&&listening&&rec.abort()}catch(e){}bubble("Conversación en pausa. Di \"Oye Arte\" cuando me necesites.",4500);say("Listo, quedo en pausa.");setTimeout(startWake,1500)}}
 async function ask(q,silent,alts){if(convo&&CONVO_OFF.test(q)){add("yo",q);setConvo(false);return}if(!convo&&CONVO_ON.test(q)&&q.replace(CONVO_ON,"").replace(/[\s,.!¡¿?]|activa(r)?|pon(er|me)?|el|en|arte|oye/gi,"").length<3){add("yo",q);setConvo(true);return}
   if(busy)return;busy=true;paintBtn();if(!silent)open();add("yo",q);thinking(true);if(silent)bubble("🎙 "+q);
-  const deep=/analiza|análisis|qué ves|que ves|cómo ves|como ves|explica|tendencia|qué opinas|que opinas/i.test(q);
+  const deep=/analiza|análisis|qué ves|que ves|cómo ves|como ves|explica|tendencia|qué opinas|que opinas|spike|mide|medir|mídeme|cu[aá]nto|cada cu[aá]nto|promedio|estad[ií]stica|soporte|resistencia|nivel|rango|m[aá]ximo|m[ií]nimo|compar|por qu[eé]|recomienda|estrategia|gap/i.test(q);
   /* el estado actual del gráfico va pegado a tu pedido (solo en este turno) */
   const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido${alts?" — dictado por voz":""}]\n${q}${alts&&alts.length?`\n(El dictado también pudo oír: ${[...new Set(alts)].filter(x=>x&&x!==q).slice(0,3).map(x=>"«"+x+"»").join(" / ")})`:""}`});let final="",fromVoice=!!alts,acted=false,failed=false;
   try{for(let step=0;step<8;step++){const j=await call(hist,deep);const C=j.content||[];hist.push({role:"assistant",content:C});

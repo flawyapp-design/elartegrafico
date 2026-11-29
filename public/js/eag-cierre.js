@@ -81,6 +81,8 @@ function place(){if(!pan)return;const C=cfg(),W=innerWidth,H=innerHeight,r=pan.g
 function open(){if(pan){close();return}pan=document.createElement("div");pan.className="ci-pan";pan.setAttribute("role","dialog");pan.setAttribute("aria-label","Término de hora");(X.host()||document.body).appendChild(pan);paint();requestAnimationFrame(place);
   pan._t=setInterval(()=>{if(pan&&!document.hidden&&!pan.matches(":hover"))paint()},30000)}
 function close(){if(!pan)return;clearInterval(pan._t);pan.remove();pan=null;btn()}
-window.EAGCierre={init(ctx){X=ctx;cfg();setTimeout(btn,0);clearInterval(T);T=setInterval(tick,5000);tick();addEventListener("resize",()=>requestAnimationFrame(place))},
+/* marcar ya el último cierre (para el asistente) */
+async function markNow(every){const C=cfg(),g=EV[every||C.every]||3600,B=Math.floor(Date.now()/(g*1000))*g*1000;const n=await runAuto(B,g,true);return{n,at:B}}
+window.EAGCierre={markNow,init(ctx){X=ctx;cfg();setTimeout(btn,0);clearInterval(T);T=setInterval(tick,5000);tick();addEventListener("resize",()=>requestAnimationFrame(place))},
   open,close,cfg,maskFor,_run:(B,g,f)=>runAuto(B,g,f),_tick:tick};
 })();
