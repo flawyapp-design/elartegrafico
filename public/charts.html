@@ -1556,6 +1556,33 @@ html.light{--fl-sh:0 14px 36px -14px rgba(20,24,40,.28),0 1px 4px rgba(20,24,40,
 #ctb{position:relative}#ctb.on{border-color:rgba(255,61,187,.55);color:#ff7fd4;background:rgba(255,61,187,.1)}
 #ctb.auto::after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:#ff3dbb;box-shadow:0 0 0 2px var(--bg2),0 0 8px #ff3dbb}
 @media (max-width:1366px){#ctb .t{display:none}#ctb{padding-left:9px;padding-right:9px}}
+
+/* ✦ Funciones exclusivas */
+.exb{position:relative;border:1px solid transparent!important;background:linear-gradient(var(--bg2),var(--bg2)) padding-box,linear-gradient(120deg,var(--gold2),var(--gold) 45%,#ff3dbb) border-box!important;color:var(--fg)!important;font-weight:600}
+.exb .ex-st{background:linear-gradient(120deg,var(--gold2),#ff6fd0);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:14px;margin-right:4px}
+.exb:hover,.exb.on{background:linear-gradient(color-mix(in srgb,var(--bg2) 82%,var(--gold) 18%),color-mix(in srgb,var(--bg2) 82%,var(--gold) 18%)) padding-box,linear-gradient(120deg,var(--gold2),var(--gold) 45%,#ff3dbb) border-box!important}
+.ex-pan{position:fixed;z-index:96;width:min(640px,calc(100vw - 16px));max-height:min(78vh,720px);display:flex;flex-direction:column;border-radius:16px;overflow:hidden;color:var(--fg);
+  background:var(--fl-bg);border:1px solid var(--fl-bd);box-shadow:var(--fl-sh),0 40px 90px -30px rgba(0,0,0,.7);animation:exIn .18s cubic-bezier(.2,.9,.3,1.1);transform-origin:top center}
+@keyframes exIn{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+.ex-h{display:flex;align-items:center;gap:12px;padding:14px 12px 12px 16px;border-bottom:1px solid var(--fl-bd);background:radial-gradient(120% 140% at 0 0,color-mix(in srgb,var(--gold) 16%,transparent),transparent 60%)}
+.ex-mark{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:11px;font-size:19px;color:#17120a;background:linear-gradient(135deg,var(--gold2),var(--gold) 55%,#ff6fd0);box-shadow:0 8px 20px -8px color-mix(in srgb,var(--gold) 80%,transparent)}
+.ex-h div{flex:1;min-width:0}.ex-h b{display:block;font-size:15.5px;letter-spacing:.1px}.ex-h small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.ex-x{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--fg2);cursor:pointer;font-size:14px}.ex-x:hover{background:var(--gbg);color:var(--gold2)}
+.ex-b{overflow:auto;padding:4px 14px 16px}
+.ex-s{margin:14px 2px 8px;font-size:12px;font-weight:600;color:var(--gold2)}
+.ex-g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ex-c{display:flex;align-items:flex-start;gap:11px;text-align:left;padding:11px 12px;border-radius:12px;border:1px solid var(--line2);background:color-mix(in srgb,var(--card) 70%,transparent);color:var(--fg);font:inherit;cursor:pointer;transition:border-color .12s,background .12s,transform .12s}
+.ex-c:hover{border-color:var(--fl-bd);background:color-mix(in srgb,var(--card) 80%,var(--gold) 8%)}.ex-c:active{transform:scale(.985)}
+.ex-c:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.ex-i{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:10px;font-size:17px;background:color-mix(in srgb,var(--gold) 12%,var(--card2));border:1px solid color-mix(in srgb,var(--gold) 22%,transparent)}
+.ex-tx{min-width:0}.ex-tx b{display:flex;align-items:center;gap:6px;font-size:13.5px}.ex-tx small{display:block;margin-top:3px;color:var(--mut);font-size:12px;line-height:1.38}
+.ex-tx em{font-style:normal;font-size:10px;font-weight:700;color:#fff;background:#ff3dbb;border-radius:999px;padding:1px 6px}
+@media (max-width:1180px){.exb .t{display:none}.exb .ex-st{margin:0}}
+@media (max-width:640px){.ex-pan{left:6px!important;right:6px;width:auto;top:auto!important;bottom:calc(var(--m5h,0px) + 8px);max-height:76vh;transform-origin:bottom center}.ex-g{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){.ex-pan{animation:none}}
+@media (max-width:1600px){#mirb .t,#ctb .t{display:none}#mirb,#ctb{padding-left:9px;padding-right:9px}}
+.btn .t{white-space:nowrap}
+.mtfb .t{white-space:nowrap}.mtfb{flex:none}
 </style>
 </head>
 <body>
@@ -1581,6 +1608,7 @@ html.light{--fl-sh:0 14px 36px -14px rgba(20,24,40,.28),0 1px 4px rgba(20,24,40,
 <script src="js/eag-notify.js"></script>
 <script src="js/eag-mobile.js"></script>
 <script src="js/eag-cierre.js"></script>
+<script src="js/eag-exclusivas.js"></script>
 <script src="js/eag-replay.js"></script>
 <script src="js/charts-app.js"></script>
 </body>
