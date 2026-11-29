@@ -17,16 +17,16 @@ function say(t){if(!cfg().voz||!t||!window.speechSynthesis)return;try{speechSynt
   u.onstart=()=>btn&&btn.classList.add("talk");u.onend=()=>btn&&btn.classList.remove("talk");speechSynthesis.speak(u)}catch(e){}}
 
 /* ---------- escuchar ---------- */
-function listen(){if(!SR){X.toast("Tu navegador no deja usar el micrófono para dictar. Escríbeme en el cuadro del asistente.");open();return}
+function listen(silent){silent=silent===true;if(!SR){X.toast("Tu navegador no deja usar el micrófono para dictar. Escríbeme en el cuadro del asistente.");open();return}
   if(listening){try{rec.stop()}catch(e){}return}stopWake();
   rec=new SR();rec.lang="es-CO";rec.interimResults=true;rec.continuous=false;let fin="";
   rec.onresult=e=>{let t="";for(let i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=e.results[i][0].transcript}live(t)};
   rec.onerror=e=>{if(e.error==="not-allowed")X.toast("Permite el micrófono para hablarle a Arte (candado de la barra de direcciones).")};
-  rec.onend=()=>{listening=false;paintBtn();live("");const q=fin.trim();if(q)ask(q);else startWake()};
-  try{speechSynthesis.cancel()}catch(e){}listening=true;paintBtn();open();try{rec.start()}catch(e){listening=false;paintBtn()}}
+  rec.onend=()=>{listening=false;paintBtn();live("");const q=fin.trim();if(q)ask(q,silent);else startWake()};
+  try{speechSynthesis.cancel()}catch(e){}listening=true;paintBtn();if(!silent)open();else bubble("Te escucho…");try{rec.start()}catch(e){listening=false;paintBtn()}}
 /* "Oye Arte": escucha continua en segundo plano que solo reacciona a la palabra clave */
 function startWake(){if(!SR||!cfg().oye||wake||listening||document.hidden)return;try{wake=new SR();wake.lang="es-CO";wake.continuous=true;wake.interimResults=false;
-  wake.onresult=e=>{const r=e.results[e.results.length-1];const t=(r&&r[0].transcript||"").toLowerCase();const m=t.match(/(?:oye|hola|ey)\s*,?\s*arte\b[\s,.:]*(.*)/i);if(m){const q=m[1].trim();stopWake();open();if(q.length>2)ask(q);else listen()}};
+  wake.onresult=e=>{const r=e.results[e.results.length-1];const t=(r&&r[0].transcript||"").toLowerCase();const m=t.match(/(?:oye|hola|ey)\s*,?\s*arte\b[\s,.:]*(.*)/i);if(m){const q=m[1].trim();stopWake();if(q.length>2)ask(q,true);else{say("Dime");setTimeout(()=>listen(true),700)}}};
   wake.onend=()=>{wake=null;setTimeout(startWake,600)};wake.onerror=()=>{};wake.start();paintBtn()}catch(e){wake=null}}
 function stopWake(){if(wake){const w=wake;wake=null;w.onend=null;try{w.stop()}catch(e){}}paintBtn()}
 
@@ -63,7 +63,7 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
 /* ---------- conversación ---------- */
 async function call(messages,deep){const token=await X.token();const r=await fetch("/api/asistente",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token,messages,analisis:deep})});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error==="falta_clave"?"Falta la clave de Anthropic en Vercel (ANTHROPIC_API_KEY).":j.error||("Error "+r.status));return j}
-async function ask(q){if(busy)return;busy=true;open();add("yo",q);thinking(true);
+async function ask(q,silent){if(busy)return;busy=true;if(!silent)open();add("yo",q);thinking(true);if(silent)bubble("🎙 "+q);
   const deep=/analiza|análisis|qué ves|que ves|cómo ves|como ves|explica|tendencia|qué opinas|que opinas/i.test(q);
   /* el estado actual del gráfico va pegado a tu pedido (solo en este turno) */
   const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido]\n${q}`});let final="";
@@ -72,17 +72,20 @@ async function ask(q){if(busy)return;busy=true;open();add("yo",q);thinking(true)
       const T=C.filter(c=>c.type==="tool_use");if(!T.length||j.stop_reason!=="tool_use")break;
       const res=[];for(const t of T){const out=await run(t.name,t.input||{});add("acc","⚙ "+out);res.push({type:"tool_result",tool_use_id:t.id,content:out})}
       hist.push({role:"user",content:res})}
-    if(final){add("arte",final);say(final)}}
-  catch(e){add("err",e.message);say("No pude conectarme: "+e.message)}
+    if(final){add("arte",final);say(final);if(silent)bubble(final,6000)}}
+  catch(e){add("err",e.message);say("No pude conectarme: "+e.message);if(silent)bubble("⚠ "+e.message,6000)}
   finally{thinking(false);busy=false;
     /* turno terminado: se deja solo el texto (sin razonamiento interno ni el estado viejo del gráfico) para el próximo pedido */
     try{if(hist[turn])hist[turn].content=q;hist=hist.map(m=>m.role==="assistant"&&Array.isArray(m.content)?{role:"assistant",content:m.content.filter(c=>c.type!=="thinking"&&c.type!=="redacted_thinking")}:m).filter(m=>!(m.role==="assistant"&&Array.isArray(m.content)&&!m.content.length))}catch(e){}if(hist.length>30)hist=hist.slice(-20);while(hist.length&&(hist[0].role!=="user"||typeof hist[0].content!=="string"))hist.shift();startWake()}}
 
 /* ---------- interfaz ---------- */
+/* globito junto al botón para cuando hablas con "Oye Arte" sin abrir el chat */
+let bT=0;function bubble(t,ms){if(!btn)return;let b=document.querySelector(".ar-bub");if(!b){b=document.createElement("div");b.className="ar-bub";b.onclick=()=>{b.remove();open()};(X.host()||document.body).appendChild(b)}
+  b.textContent=t;const r=btn.getBoundingClientRect();b.style.right=Math.max(8,innerWidth-r.right)+"px";b.style.bottom=(innerHeight-r.top+10)+"px";clearTimeout(bT);bT=setTimeout(()=>b.remove(),ms||4000)}
 function paintBtn(){if(!btn)return;btn.classList.toggle("on",listening);btn.classList.toggle("wake",!!wake);btn.title=listening?"Te escucho… (toca para terminar)":wake?'Di "Oye Arte…" o toca para hablar':"Hablar con Arte (Alt+A)"}
 function live(t){const el=pan&&pan.querySelector(".ar-live");if(el){el.textContent=t;el.hidden=!t}}
 function thinking(on){const el=pan&&pan.querySelector(".ar-dots");if(el)el.hidden=!on}
-function add(who,t){if(!pan)open();const box=pan.querySelector(".ar-log");const d=document.createElement("div");d.className="ar-m "+who;d.textContent=t;box.appendChild(d);box.scrollTop=box.scrollHeight}
+function add(who,t){if(!pan){open();pan.hidden=true}const box=pan.querySelector(".ar-log");const d=document.createElement("div");d.className="ar-m "+who;d.textContent=t;box.appendChild(d);box.scrollTop=box.scrollHeight}
 function open(){if(pan){pan.hidden=false;return}const C=cfg();pan=document.createElement("div");pan.className="ar-pan";pan.setAttribute("role","dialog");pan.setAttribute("aria-label","Asistente Arte");
   pan.innerHTML=`<div class="ar-h"><span class="ar-orb"></span><b>Arte</b><small>tu asistente</small><button data-a="voz" title="Voz de respuesta">${C.voz?"🔊":"🔇"}</button><button data-a="oye" class="${C.oye?"on":""}" title='Escucha "Oye Arte"'>👂</button><button data-a="min" title="Minimizar">–</button><button data-a="x" title="Cerrar">✕</button></div>
     <div class="ar-log"><div class="ar-m arte">Hola Nicolás. Dime qué hago: "pon Crash 500 en 5 minutos", "márcame una zona de compra entre 15600 y 15650", "abre el espejo" o "¿qué ves en el gráfico?".</div></div>
@@ -103,7 +106,8 @@ function mount(){btn=document.createElement("button");btn.className="ar-btn";btn
   btn.oncontextmenu=e=>{e.preventDefault();open()};(X.host()||document.body).appendChild(btn);paintBtn();
   addEventListener("keydown",e=>{if(e.altKey&&(e.key==="a"||e.key==="A"||e.code==="KeyA")&&!e.repeat){e.preventDefault();open();listen()}});
   document.addEventListener("visibilitychange",()=>{if(document.hidden)stopWake();else startWake()});
-  addEventListener("resize",()=>requestAnimationFrame(place));startWake()}
+  addEventListener("resize",()=>requestAnimationFrame(place));startWake();
+  const kick=()=>{if(cfg().oye&&!wake&&!listening)startWake()};addEventListener("pointerdown",kick,{capture:true,passive:true});addEventListener("keydown",kick,{capture:true})}
 window.EAGArte={init(ctx){X=ctx;if(!X.isAdmin())return;mount();
     /* revisa una vez si la clave está puesta en Vercel */
     setTimeout(async()=>{try{const token=await X.token();const r=await fetch("/api/asistente",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token,action:"status"})});const j=await r.json().catch(()=>({}));
