@@ -1722,7 +1722,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   /* botones en la leyenda de cada indicador (como TradingView): ocultar · configurar · quitar */
   function indHide(name,where){const h=!ind.hid[name];if(h)ind.hid[name]=1;else delete ind.hid[name];
     try{chart.overrideIndicator({name,visible:!h},where==="main"?"candle_pane":ind.sub[name])}catch(e){}o.onIndicators&&o.onIndicators(dump())}
-  try{chart.subscribeAction("onTooltipIconClick",d=>{if(!d||!d.indicatorName)return;const n=d.indicatorName,w=d.paneId==="candle_pane"?"main":"sub";
+  try{chart.subscribeAction("onTooltipIconClick",d=>{if(d&&d.iconId==="ceye"){setHideCandles(!hideC);return}if(!d||!d.indicatorName)return;const n=d.indicatorName,w=d.paneId==="candle_pane"?"main":"sub";
     if(d.iconId==="eye")indHide(n,w);else if(d.iconId==="cfg")openInd(n);else if(d.iconId==="del")rmInd(n,w)})}catch(e){}
   function openInd(focus){
     const ov=document.createElement("div");ov.className="wmodal";
@@ -1776,14 +1776,17 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   function applyStyles(){const f=fz(),t={size:f},B=11,tb={size:B};axW=axWidth(f);chart.setStyles(deep(deep(themeStyles(theme==="light",theme==="eag"),extra),{yAxis:{type:axisType,tickText:t,size:axW},xAxis:{tickText:tb,size:"auto"},
     crosshair:{horizontal:{text:t},vertical:{text:tb}},indicator:{tooltip:{text:{size:B},icons:[["eye","◉","Ocultar"],["cfg","⚙","Configurar"],["del","✕","Quitar"]].map(([id,icon],k)=>({id,icon,position:"middle",marginLeft:k?2:6,marginTop:3,marginRight:k===2?6:0,marginBottom:0,
       paddingLeft:4,paddingTop:2,paddingRight:4,paddingBottom:2,size:B+2,fontFamily:"Inter,system-ui,sans-serif",color:"rgba(150,160,180,.75)",activeColor:id==="del"?"#f23645":"#e2b55c",backgroundColor:"rgba(0,0,0,0)",activeBackgroundColor:"rgba(128,128,128,.18)"}))}},overlay:{text:{size:B+1},rectText:{size:B}},
-    candle:{priceMark:{last:{text:{size:f,show:false}},high:{textSize:10},low:{textSize:10}},tooltip:{showRule:"always",showType:"standard",custom:legend(),text:{size:B+1,marginLeft:10,marginTop:8,marginRight:10}}}}));
+    candle:{priceMark:{last:{text:{size:f,show:false}},high:{textSize:10},low:{textSize:10}},tooltip:{showRule:"always",showType:"standard",custom:legend(),text:{size:B+1,marginLeft:10,marginTop:8,marginRight:10},
+      /* ojito al lado del nombre del mercado: oculta/muestra las velas */
+      icons:[{id:"ceye",icon:"◉",position:"left",marginLeft:10,marginTop:7,marginRight:0,marginBottom:0,paddingLeft:4,paddingTop:2,paddingRight:4,paddingBottom:2,size:B+3,fontFamily:"Inter,system-ui,sans-serif",
+        color:hideC?"#e2b55c":"rgba(150,160,180,.8)",activeColor:"#e2b55c",backgroundColor:hideC?"rgba(226,181,92,.14)":"rgba(0,0,0,0)",activeBackgroundColor:"rgba(128,128,128,.18)"}]}}}));
     /* gráfico de ticks: línea (cada punto es un tick) */
     if(isTk()){const lc="#2962ff";chart.setStyles({candle:{type:"area",area:{lineSize:1.6,lineColor:lc,smooth:false,value:"close",backgroundColor:[{offset:0,color:"rgba(41,98,255,0.16)"},{offset:1,color:"rgba(41,98,255,0.01)"}]},
       priceMark:{high:{show:false},low:{show:false}},tooltip:{showRule:"none"}}})}
     /* modo limpio (espejo): sin precio, sin hora, sin cuadrícula ni leyenda */
     if(o.getClean&&o.getClean()){const off={show:false};chart.setStyles({xAxis:{show:false},yAxis:{show:false},grid:{show:false},candle:{tooltip:{showRule:"none"},priceMark:{show:false}},indicator:{tooltip:{showRule:"none"}},crosshair:{horizontal:{text:off},vertical:{text:off}}})}
     if(hideC){const z="rgba(0,0,0,0)";chart.setStyles({candle:{bar:{upColor:z,downColor:z,noChangeColor:z,upBorderColor:z,downBorderColor:z,noChangeBorderColor:z,upWickColor:z,downWickColor:z,noChangeWickColor:z},
-      area:{lineColor:z,backgroundColor:[{offset:0,color:z},{offset:1,color:z}]},priceMark:{show:false},tooltip:{showRule:"none"}}})}
+      area:{lineColor:z,backgroundColor:[{offset:0,color:z},{offset:1,color:z}]},priceMark:{show:false}}})}
     cdl.style.fontSize=(f-0.5)+"px";cdc.style.fontSize=Math.min(f,13)+"px";AXF=f;ensureLp();if(ready&&offR!=null&&offF!==f){offF=f;fixOffR()}offF=f;placeCdl()}
   /* decimales del precio: automático o los que elija el usuario */
   const dec=()=>{const d=o.getDecimals&&o.getDecimals();return d==null||d==="auto"?(sym.pricePrecision||3):+d};
