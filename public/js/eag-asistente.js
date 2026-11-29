@@ -20,7 +20,7 @@ function gptFail(j){if(j&&j.sinCreditos){OAI.off=Date.now()+30*60e3;if(!OAI.warn
 /* graba siempre los últimos ~20 s del micrófono (solo en este navegador) para mandar a GPT únicamente lo que dijiste tras "Oye Arte" */
 const MIC={st:null,ac:null,ring:[],rate:48000,on:false,
   async start(){if(this.on||!navigator.mediaDevices)return;this.on=true;try{
-      this.st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+      this.st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1,voiceIsolation:true}});
       this.ac=new (window.AudioContext||window.webkitAudioContext)();this.rate=this.ac.sampleRate;const src=this.ac.createMediaStreamSource(this.st),pr=this.ac.createScriptProcessor(4096,1,1);
       pr.onaudioprocess=e=>{const d=new Float32Array(e.inputBuffer.getChannelData(0));this.ring.push({t:performance.now(),d});const lim=performance.now()-20000;while(this.ring.length&&this.ring[0].t<lim)this.ring.shift()};
       src.connect(pr);const g=this.ac.createGain();g.gain.value=0;pr.connect(g);g.connect(this.ac.destination);this.pr=pr}catch(e){this.on=false}},
@@ -82,11 +82,13 @@ function sayBrowser(t){if(!window.speechSynthesis)return;try{speechSynthesis.can
   u.onstart=talkOn;u.onend=u.onerror=talkOff;speechSynthesis.speak(u)}catch(e){}}
 
 /* ---------- escuchar ---------- */
+/* hablar manteniendo una tecla (para lives con música): solo escucha mientras la tienes presionada */
+let ptt=false;function pttEnd(){if(!ptt)return;ptt=false;try{rec&&listening&&setTimeout(()=>{try{rec.stop()}catch(e){}},250)}catch(e){}}
 function listen(silent){silent=silent===true;if(!SR){X.toast("Tu navegador no deja usar el micrófono para dictar. Escríbeme en el cuadro del asistente.");open();return}
   if(listening){try{rec.stop()}catch(e){}return}stopWake();
   rec=new SR();rec.lang="es-CO";rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=3;let fin="",sil=null,any=false,alts=[];
   /* termina cuando dejas de hablar ~1.6 s (o a los 7 s si no dijiste nada), en vez de cortarse al primer silencio corto */
-  const arm=ms=>{clearTimeout(sil);sil=setTimeout(()=>{try{rec.stop()}catch(x){}},ms)};arm(7000);
+  const arm=ms=>{clearTimeout(sil);sil=setTimeout(()=>{try{rec.stop()}catch(x){}},ptt?60000:ms)};arm(7000);
   rec.onresult=e=>{any=true;let t="";for(let i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal){const R=e.results[i],pre=fin;fin+=R[0].transcript+" ";for(let j=1;j<Math.min(R.length,3);j++)alts.push((pre+R[j].transcript).trim())}}live(fin+t);arm(1600)};
   rec.onerror=e=>{if(e.error==="not-allowed"&&convo){convo=false;btn&&btn.classList.remove("convo")}if(e.error==="not-allowed")X.toast("Permite el micrófono para hablarle a Arte (candado de la barra de direcciones).")};
   rec.onend=()=>{clearTimeout(sil);listening=false;paintBtn();live("");const q=fin.trim();if(q)hear(t0,q,alts,silent,false);else if(convo)convoNext();else startWake()};
@@ -98,6 +100,7 @@ let woke=false,wokeT=null,wokeQ="",wokeAt=0,heardAt=0;
 function wakeHit(q,al){clearTimeout(wokeT);const t0=(wokeAt||performance.now()-3500)-1200;woke=false;wokeAt=0;stopWake();q=(q||"").trim();if(q.length>2)hear(t0,q,al||[],true,true);else{say("Dime");setTimeout(()=>listen(true),600)}}
 function startWake(){if(!SR||!cfg().oye||wake||listening||convo||barge||talking||document.hidden)return;try{wake=new SR();wake.lang="es-CO";wake.continuous=true;wake.interimResults=true;wake.maxAlternatives=5;
   const seen={};wake.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(!(i in seen))seen[i]=performance.now();heardAt=seen[i];let m=null;for(let j=0;j<r.length&&!m;j++)m=(r[j].transcript||"").toLowerCase().match(WAKE);if(!m)continue;
+    if(cfg().live&&!/\b(?:oye|hey|ey)\s*,?\s*arte\b/i.test(r[0].transcript||""))continue;
     const q=(m[1]||m[2]||"").trim();
     if(r.isFinal){if(!woke)wokeAt=seen[i];const al=[];for(let j=0;j<r.length;j++){const mm=(r[j].transcript||"").toLowerCase().match(WAKE);const qq=mm&&(mm[1]||mm[2]||"").trim();if(qq&&qq!==q.toLowerCase()&&!al.includes(qq))al.push(qq)}wakeHit(q,al.slice(0,3));return}
     /* lo oyó a medias: se ilumina ya y espera un momento a que termines la frase */
@@ -302,6 +305,8 @@ function open(){if(pan){pan.hidden=false;return}const C=cfg();pan=document.creat
     <div class="ar-set" hidden><label>Volumen <input type="range" data-s="vol" min="0" max="100" step="5" value="${Math.round((C.vol!=null?C.vol:1)*100)}"><output>${Math.round((C.vol!=null?C.vol:1)*100)}%</output></label>
       <label class="ar-g" hidden>Oído <select data-c="oido"><option value="gpt">GPT (entiende mejor)</option><option value="google">Google (navegador)</option></select><i></i></label>
       <label class="ar-g" hidden>Voz <select data-c="vozTipo"><option value="gpt">GPT</option><option value="google">Google (navegador)</option></select><select data-c="vozGpt">${["coral","nova","shimmer","sage","alloy","ash","ballad","echo","fable","onyx","verse"].map(v=>`<option ${C.vozGpt===v?"selected":""}>${v}</option>`).join("")}</select></label>
+      <label class="ar-ck"><input type="checkbox" data-k="live" ${C.live?"checked":""}> Modo live (música de fondo): solo reacciona a "Oye Arte" bien dicho</label>
+      <p class="ar-tip">Con música en altavoz, lo más seguro: mantén <b>Option + Espacio</b> mientras le hablas y suelta para enviar.</p>
       <label class="ar-ck"><input type="checkbox" data-k="mudo" ${C.mudo!==false?"checked":""}> Órdenes en silencio (solo un tono, como Alexa)</label>
       <label>Velocidad <input type="range" data-s="rate" min="70" max="160" step="5" value="${Math.round((C.rate||1.05)*100)}"><output>${(C.rate||1.05).toFixed(2)}×</output></label></div>
     <div class="ar-log"><div class="ar-m arte">Hola Nicolás. Dime qué hago: "pon Crash 500 en 5 minutos", "márcame una zona de compra entre 15600 y 15650", "abre el espejo" o "¿qué ves en el gráfico?".</div></div>
@@ -327,6 +332,9 @@ function place(){if(!pan)return;const C=cfg(),W=innerWidth,H=innerHeight;const w
 function mount(){btn=document.createElement("button");btn.className="ar-btn";btn.innerHTML='<span class="ar-orb"></span><span class="t">Arte</span>';btn.onclick=e=>{e.stopPropagation();if(pan&&!pan.hidden&&!listening)listen();else{open();listen()}};
   btn.oncontextmenu=e=>{e.preventDefault();open()};(X.host()||document.body).appendChild(btn);paintBtn();
   addEventListener("keydown",e=>{if(e.altKey&&(e.key==="a"||e.key==="A"||e.code==="KeyA")&&!e.repeat){e.preventDefault();open();listen()}});
+  /* Option/Alt + Espacio mantenido = hablarle a Arte (suelta para enviar) */
+  addEventListener("keydown",e=>{if(e.altKey&&e.code==="Space"){e.preventDefault();if(e.repeat||ptt)return;ptt=true;if(convo)stopWake();listen(true)}},true);
+  addEventListener("keyup",e=>{if(ptt&&(e.code==="Space"||e.key==="Alt"))pttEnd()},true);addEventListener("blur",pttEnd);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)stopWake();else startWake()});
   addEventListener("resize",()=>requestAnimationFrame(place));startWake();
   const kick=()=>{if(cfg().oye&&!wake&&!listening)startWake()};addEventListener("pointerdown",kick,{capture:true,passive:true});addEventListener("keydown",kick,{capture:true})}
