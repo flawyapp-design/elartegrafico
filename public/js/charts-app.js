@@ -1631,20 +1631,22 @@ function start(){
     tfav.classList.remove("mini");
     tfav.classList.toggle("vert",!!SAVE.tfavVert);
     tfav.innerHTML=`<span class="tg" title="Arrastra para mover · doble clic: girar">⋮⋮</span>`+SAVE.toolFav.map(k=>`<button data-t="${k}" title="${esc(T.name(k))}">${T.icon(k,18)}</button>`).join("")+
-      `<button class="tmin" title="Minimizar en un ojito (lo puedes mover adonde quieras)">${EYE}</button><button class="tx" title="Ocultar barra (vuelve en Vista)">×</button>`;
+      `<button class="tpin${SAVE.tfavPin?" on":""}" title="${SAVE.tfavPin?"Fijada: no se mueve. Toca para poder moverla otra vez":"Fijar la barra aquí para que no se mueva"}" aria-pressed="${!!SAVE.tfavPin}">📌</button><button class="tmin" title="Minimizar en un ojito (lo puedes mover adonde quieras)">${EYE}</button><button class="tx" title="Ocultar barra (vuelve en Vista)">×</button>`;
+    tfav.classList.toggle("pinned",!!SAVE.tfavPin);
     tfav.style.display=SAVE.toolFav.length&&!SAVE.hide.tf?"":"none";appw.classList.toggle("has-tfav",SAVE.toolFav.length>0);
     tfav.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const p=panes[active];if(p&&p.kc.startTool){tfav.querySelectorAll("[data-t]").forEach(x=>x.classList.toggle("on",x===b));p.kc.startTool(b.dataset.t);setTimeout(()=>b.classList.remove("on"),4000)}});
     tfav.querySelector(".tmin").onclick=()=>{const r=tfav.getBoundingClientRect();if(!SAVE[tfKey()+"Eye"])SAVE[tfKey()+"Eye"]={x:Math.round(r.left),y:Math.round(r.top)};SAVE.tfavMin=true;save();renderToolFav()};
     tfav.querySelector(".tx").onclick=()=>{SAVE.hide.tf=true;save();applyHide();panes.forEach(p=>{try{p.kc.refreshBar()}catch(e){}});toast("Barra rápida oculta. Vuelve a mostrarla con la ★ de la barra de dibujo.")};
+    tfav.querySelector(".tpin").onclick=e=>{e.stopPropagation();SAVE.tfavPin=!SAVE.tfavPin;if(SAVE.tfavPin){const r=tfav.getBoundingClientRect();SAVE[tfKey()]={x:Math.round(r.left),y:Math.round(r.top)}}save();renderToolFav();toast(SAVE.tfavPin?"📌 Barra de favoritos fijada: ya no se mueve.":"Barra libre: arrástrala desde los puntos.")};
     const g=tfav.querySelector(".tg");
-    g.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const r=tfav.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;try{g.setPointerCapture(e.pointerId)}catch(x){}tfav.classList.add("moving");
+    g.addEventListener("pointerdown",e=>{if(e.button!==0||SAVE.tfavPin)return;e.preventDefault();const r=tfav.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;try{g.setPointerCapture(e.pointerId)}catch(x){}tfav.classList.add("moving");
       const mv=ev=>{SAVE[tfKey()]={x:Math.round(ev.clientX-dx),y:Math.round(ev.clientY-dy)};placeTfav()};
       const up=()=>{g.removeEventListener("pointermove",mv);g.removeEventListener("pointerup",up);tfav.classList.remove("moving");save()};
       g.addEventListener("pointermove",mv);g.addEventListener("pointerup",up)});
-    g.ondblclick=()=>{SAVE.tfavVert=!SAVE.tfavVert;save();renderToolFav()};
+    g.ondblclick=()=>{if(SAVE.tfavPin)return;SAVE.tfavVert=!SAVE.tfavVert;save();renderToolFav()};
     requestAnimationFrame(placeTfav)}
   addEventListener("resize",()=>placeTfav());
-  sortable(tfav,"[data-t]",SAVE.tfavVert?"y":"x",ord=>{SAVE.toolFav=ord;save();renderToolFav()});
+  sortable(tfav,"[data-t]",SAVE.tfavVert?"y":"x",ord=>{SAVE.toolFav=ord;save();renderToolFav()},()=>!SAVE.tfavPin);
   window.__tfavR=()=>{appw.classList.toggle("has-tfav",SAVE.toolFav.length>0);tfav.style.display=SAVE.toolFav.length&&!SAVE.hide.tf?"":"none";requestAnimationFrame(placeTfav)};
   applyHide();applyCfg();applyLayoutPrefs();setLayout(lay);renderToolFav();setTab(tab);renderTabs();
   ready.then(()=>{setTab(tab);renderTabs();panes.forEach(p=>{try{const t=p.kc.getSymbol().ticker;if(bySym[t]&&info(bySym[t]).pricePrecision!==p.kc.getSymbol().pricePrecision)p.kc.setSymbol(info(bySym[t]))}catch(e){}})});
