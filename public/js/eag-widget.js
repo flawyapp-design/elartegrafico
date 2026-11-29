@@ -43,6 +43,8 @@ function tsOfFi(L,fi){const n=L.length;if(!n||!isFinite(fi))return null;const P=
 const SELBOX=new Set();
 /* dibujo bajo el mouse: muestra sus puntos para mover y la info (como TradingView) */
 const HOVOV=new Set();
+/* zonas "armadas" para moverse arrastrando por dentro: solo justo después de darles clic (15 s); al soltarla, el gráfico vuelve a moverse normal */
+const ARM=new Map();const armed=id=>{const t=ARM.get(id);return!!t&&Date.now()-t<15000};
 const FOCUS=ov=>SELBOX.has(ov.id)||HOVOV.has(ov.id)||(ov.extendData&&ov.extendData.info==="always");
 function boxPts(a,b){const both=a.dataIndex!=null&&b.dataIndex!=null;
   const aFirst=both?a.dataIndex<=b.dataIndex:(okT(a.timestamp)&&okT(b.timestamp)?a.timestamp<=b.timestamp:(okT(a.timestamp)?true:!okT(b.timestamp)));
@@ -1175,7 +1177,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
         boxDrag=BOX.test(e.overlay.name)?boxHit(e):null;
         /* arrastrar DENTRO de una zona que no está seleccionada mueve el gráfico (como en TradingView las zonas grandes no estorban);
            para mover la zona: tócala primero (queda seleccionada) o tómala de sus bordes o puntos */
-        if(boxDrag&&boxDrag.m==="move"&&!SELBOX.has(e.overlay.id)&&!o.boxDirect){boxDrag.m="pan";boxDrag.px=e.x;chartEl.classList.remove("ovdrag")}
+        if(boxDrag&&boxDrag.m==="move"&&!armed(e.overlay.id)&&!o.boxDirect){boxDrag.m="pan";boxDrag.px=e.x;chartEl.classList.remove("ovdrag")}
         return false},
       onPressedMoving:e=>boxDragMove(e),
       onPressedMoveEnd:e=>{movingOv=false;chartEl.classList.remove("ovdrag");
@@ -1183,10 +1185,11 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
         const tiny=ptrDown&&(ptrDown.max||0)<(ptrDown.touch?12:6);
         if(boxDrag&&boxDrag.m==="pan"&&boxDrag.id===e.overlay.id){try{chart.overrideOverlay({id:e.overlay.id,points:boxDrag.snap})}catch(x){}movSnap=null;boxDrag=null;return false}
         if(tiny&&movSnap&&movSnap.id===e.overlay.id&&movSnap.points.length){try{chart.overrideOverlay({id:e.overlay.id,points:movSnap.points})}catch(x){}movSnap=null;boxDrag=null;return false}
-        movSnap=null;boxDrag=null;capture(chart.getOverlayById(e.overlay.id)||e.overlay);return false},
+        if(boxDrag)ARM.delete(e.overlay.id);movSnap=null;boxDrag=null;capture(chart.getOverlayById(e.overlay.id)||e.overlay);return false},
+      onClick:e=>{if(BOX.test(e.overlay.name))ARM.set(e.overlay.id,Date.now());return false},
       onMouseEnter:e=>{chartEl.classList.add("ovh");hovId=e&&e.overlay&&e.overlay.id;if(hovId)HOVOV.add(hovId);return false},onMouseLeave:e=>{if(e&&e.overlay)HOVOV.delete(e.overlay.id);chartEl.classList.remove("ovh");if(e&&e.overlay&&hovId===e.overlay.id)hovId=null;return false},
       onSelected:e=>{const lv=ovs.get(e.overlay.id);if(lastTouch&&lv&&lv.lock)return false;selId=e.overlay.id;SELBOX.add(e.overlay.id);showStyleBar(e.overlay.id);syncPan();return false},
-      onDeselected:e=>{SELBOX.delete(e.overlay.id);if(selId===e.overlay.id){selId=null;hideStyleBar()}syncPan();return false},
+      onDeselected:e=>{SELBOX.delete(e.overlay.id);ARM.delete(e.overlay.id);if(selId===e.overlay.id){selId=null;hideStyleBar()}syncPan();return false},
       onRemoved:e=>{SELBOX.delete(e.overlay.id);if(bulk)return false;ovs.delete(e.overlay.id);if(selId===e.overlay.id){selId=null;hideStyleBar()}persist();return false},
       onDoubleClick:e=>{if(e.overlay.id!==drawingId)openCtx(e.overlay.id,e,true);return false},
       onRightClick:e=>{ovCtxAt=Date.now();try{if(e.overlay.id===drawingId){if(!finishFree())cancelDraw();return true}panelPos=null;closeMenu();openCtx(e.overlay.id,e,true,"estilo")}catch(x){}return true}});

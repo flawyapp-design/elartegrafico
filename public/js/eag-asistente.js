@@ -140,6 +140,7 @@ function context(deep){const P=X.active(),k=P&&P.kc;if(!k)return"";let s="";try{
   try{const D=drawList(k);if(D.length){s+="Dibujos en el gráfico (id: tipo · precios · velas atrás desde→hasta, 0 = vela actual, negativo = futuro · color · en pantalla). Para cambiarlos usa editar_dibujo:\n"+D.map(d=>`${d.id}: ${d.tipo}${d.texto?" «"+d.texto+"»":""} · ${d.box?`${f(d.abajo)}–${f(d.arriba)}`:d.precios.map(f).join(", ")} · ${d.desde}→${d.hasta} · ${d.color||""}${d.vis?"":" · oculto"}${d.enPantalla?" · en pantalla":""}`).join("\n")+"\n"}}catch(e){}
   try{const G=window.EAGGaps&&window.EAGGaps._last()[sy.ticker];if(G&&G.length)s+="Gaps pendientes: "+G.slice(0,10).map(g=>`${g.tf} ${f(g.lo)}–${f(g.hi)}`).join("; ")+"\n"}catch(e){}
   s+=`Espejo ${window.__eagMirror&&window.__eagMirror.state()?"abierto":"cerrado"}.\n`}catch(e){}
+  if(cfg().mudo!==false)s+="Cuando solo ejecutas una orden (cambiar mercado, dibujar, abrir algo…), tu texto final debe ser mínimo (\"Listo\" o 2-4 palabras): no se lee en voz alta, solo suena un tono. Si es una consulta o pregunta, responde normal.\n";
   if(cfg().voz)s+="Tu respuesta se lee en voz alta: como Alexa, contesta en 1 o 2 frases cortas, directo al grano; si él pide detalle, ahí sí te extiendes.\n";
   if(convo)s+="Modo conversación activo: él te habla por voz de corrido; responde corto, natural y hablado (sin listas ni símbolos).\n";
   try{const C=cfg();s+=`Tu voz: volumen ${Math.round((C.vol!=null?C.vol:1)*100)}%, velocidad ${(C.rate||1.05).toFixed(2)}${C.voz?"":", en silencio"}.\n`}catch(e){}
@@ -230,13 +231,15 @@ async function ask(q,silent,alts){if(convo&&CONVO_OFF.test(q)){add("yo",q);setCo
   if(busy)return;busy=true;paintBtn();if(!silent)open();add("yo",q);thinking(true);if(silent)bubble("🎙 "+q);
   const deep=/analiza|análisis|qué ves|que ves|cómo ves|como ves|explica|tendencia|qué opinas|que opinas/i.test(q);
   /* el estado actual del gráfico va pegado a tu pedido (solo en este turno) */
-  const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido${alts?" — dictado por voz":""}]\n${q}${alts&&alts.length?`\n(El dictado también pudo oír: ${[...new Set(alts)].filter(x=>x&&x!==q).slice(0,3).map(x=>"«"+x+"»").join(" / ")})`:""}`});let final="",fromVoice=!!alts;
+  const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido${alts?" — dictado por voz":""}]\n${q}${alts&&alts.length?`\n(El dictado también pudo oír: ${[...new Set(alts)].filter(x=>x&&x!==q).slice(0,3).map(x=>"«"+x+"»").join(" / ")})`:""}`});let final="",fromVoice=!!alts,acted=false,failed=false;
   try{for(let step=0;step<8;step++){const j=await call(hist,deep);const C=j.content||[];hist.push({role:"assistant",content:C});
       const txt=C.filter(c=>c.type==="text").map(c=>c.text).join(" ").trim();if(txt)final=txt;
       const T=C.filter(c=>c.type==="tool_use");if(!T.length||j.stop_reason!=="tool_use")break;
-      const res=[];for(const t of T){const out=await run(t.name,t.input||{});add("acc","⚙ "+out);res.push({type:"tool_result",tool_use_id:t.id,content:out})}
+      const res=[];for(const t of T){const out=await run(t.name,t.input||{});acted=true;if(/^(No |Falta|Ese |El usuario|Así el dibujo|Función desconocida|Acción de vista desconocida|Temporalidad no válida|Fecha no válida|Sin velas)/.test(out))failed=true;add("acc","⚙ "+out);res.push({type:"tool_result",tool_use_id:t.id,content:out})}
       hist.push({role:"user",content:res})}
-    if(final){add("arte",final);say(final);if(silent)bubble(final,6000)}}
+    /* como Alexa: si fue una orden y salió bien, no lee nada, solo suena "listo"; las consultas, preguntas y problemas sí se dicen */
+    const quiet=cfg().mudo!==false&&acted&&!failed&&!/\?\s*["»)]*\s*$/.test(final||"");
+    if(final){add("arte",final);if(quiet){chime(false);if(silent)bubble("✓ "+final,2500)}else{say(final);if(silent)bubble(final,6000)}}else if(acted&&silent){chime(false)}}
   catch(e){add("err",e.message);say("No pude conectarme: "+e.message);if(silent)bubble("⚠ "+e.message,6000)}
   finally{thinking(false);busy=false;setTimeout(paintBtn,0);
     /* turno terminado: se deja solo el texto (sin razonamiento interno ni el estado viejo del gráfico) para el próximo pedido */
@@ -260,6 +263,7 @@ function open(){if(pan){pan.hidden=false;return}const C=cfg();pan=document.creat
     <div class="ar-set" hidden><label>Volumen <input type="range" data-s="vol" min="0" max="100" step="5" value="${Math.round((C.vol!=null?C.vol:1)*100)}"><output>${Math.round((C.vol!=null?C.vol:1)*100)}%</output></label>
       <label class="ar-g" hidden>Oído <select data-c="oido"><option value="gpt">GPT (entiende mejor)</option><option value="google">Google (navegador)</option></select><i></i></label>
       <label class="ar-g" hidden>Voz <select data-c="vozTipo"><option value="gpt">GPT</option><option value="google">Google (navegador)</option></select><select data-c="vozGpt">${["coral","nova","shimmer","sage","alloy","ash","ballad","echo","fable","onyx","verse"].map(v=>`<option ${C.vozGpt===v?"selected":""}>${v}</option>`).join("")}</select></label>
+      <label class="ar-ck"><input type="checkbox" data-k="mudo" ${C.mudo!==false?"checked":""}> Órdenes en silencio (solo un tono, como Alexa)</label>
       <label>Velocidad <input type="range" data-s="rate" min="70" max="160" step="5" value="${Math.round((C.rate||1.05)*100)}"><output>${(C.rate||1.05).toFixed(2)}×</output></label></div>
     <div class="ar-log"><div class="ar-m arte">Hola Nicolás. Dime qué hago: "pon Crash 500 en 5 minutos", "márcame una zona de compra entre 15600 y 15650", "abre el espejo" o "¿qué ves en el gráfico?".</div></div>
     <div class="ar-live" hidden></div><div class="ar-dots" hidden><i></i><i></i><i></i></div>
@@ -269,6 +273,7 @@ function open(){if(pan){pan.hidden=false;return}const C=cfg();pan=document.creat
   pan.querySelector('[data-a="min"]').onclick=()=>{C.min=!C.min;X.save();pan.classList.toggle("min",C.min)};
   pan.querySelector('[data-a="voz"]').onclick=e=>{C.voz=!C.voz;X.save();e.currentTarget.textContent=C.voz?"🔊":"🔇";if(!C.voz)stopSpeak()};
   pan.querySelector('[data-a="convo"]').onclick=()=>setConvo(!convo);
+  pan.querySelectorAll(".ar-set [data-k]").forEach(c=>c.onchange=()=>{C[c.dataset.k]=c.checked;X.save()});
   pan.querySelectorAll(".ar-set select").forEach(sl=>{const k=sl.dataset.c;if(k!=="vozGpt")sl.value=C[k]||"gpt";sl.onchange=()=>{C[k]=sl.value;X.save();micSync();paintSet();if(k!=="oido")say("Así sueno ahora.")}});paintSet();
   pan.querySelector('[data-a="set"]').onclick=e=>{const b=pan.querySelector(".ar-set");b.hidden=!b.hidden;e.currentTarget.classList.toggle("on",!b.hidden)};
   pan.querySelectorAll(".ar-set input").forEach(r=>{const out=r.nextElementSibling,k=r.dataset.s;r.oninput=()=>{const v=+r.value/100;C[k]=v;out.textContent=k==="vol"?r.value+"%":v.toFixed(2)+"×"};
@@ -290,5 +295,5 @@ window.EAGArte={init(ctx){X=ctx;if(!X.isAdmin())return;mount();
     /* revisa una vez si la clave está puesta en Vercel */
     setTimeout(async()=>{try{const token=await X.token();const r=await fetch("/api/asistente",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token,action:"status"})});const j=await r.json().catch(()=>({}));
       if(r.ok&&!j.key){btn.classList.add("nokey");btn.title="Falta poner ANTHROPIC_API_KEY en Vercel"}if(r.ok&&j.openai){OAI.ok=true;micSync();paintSet()}}catch(e){}},2500)},
-  open,listen,ask,_ctx:d=>context(d),_run:run};
+  open,listen,ask,_ctx:d=>context(d),_run:run,_k:()=>X.active().kc};
 })();
