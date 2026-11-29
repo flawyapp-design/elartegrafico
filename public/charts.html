@@ -1675,6 +1675,14 @@ html.light{--fl-sh:0 14px 36px -14px rgba(20,24,40,.28),0 1px 4px rgba(20,24,40,
 .trd-h .sp{flex:1 1 0;min-width:0}.trd-h .trd-ic{flex:none}
 .trd-h [data-close]{width:28px;height:28px;border-radius:8px;font-size:18px;line-height:1;color:var(--fg)!important;background:color-mix(in srgb,var(--fg) 8%,transparent)!important}
 .trd-h [data-close]:hover{background:color-mix(in srgb,var(--bad) 18%,transparent)!important;color:var(--bad)!important}
+
+/* Aviso de gap */
+.ci-st.gp{color:#c4b5fd!important;border-color:rgba(167,139,250,.5)!important;background:rgba(167,139,250,.12)!important}
+.gp-pan .ci-sw input:checked+i{background:#8b5cf6}
+.gp-list{display:grid;gap:4px;max-height:210px;overflow:auto}
+.gp-it{display:grid;grid-template-columns:8px 34px 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center;text-align:left;padding:6px 8px;border-radius:8px;border:1px solid var(--line2);background:transparent;color:var(--fg);font:inherit;cursor:pointer}
+.gp-it:hover{border-color:rgba(167,139,250,.55);background:rgba(167,139,250,.08)}
+.gp-it i{grid-row:span 2;width:8px;height:26px;border-radius:3px}.gp-it b{font-size:12px}.gp-it span{font-size:12.5px;font-variant-numeric:tabular-nums}.gp-it small{grid-column:2/4;font-size:11px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -1701,6 +1709,7 @@ html.light{--fl-sh:0 14px 36px -14px rgba(20,24,40,.28),0 1px 4px rgba(20,24,40,
 <script src="js/eag-mobile.js"></script>
 <script src="js/eag-cierre.js"></script>
 <script src="js/eag-exclusivas.js"></script>
+<script src="js/eag-gaps.js"></script>
 <script src="js/eag-replay.js"></script>
 <script src="js/charts-app.js"></script>
 </body>
