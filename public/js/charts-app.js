@@ -749,8 +749,13 @@ function start(){
     else{requestAnimationFrame(()=>mirBack(3));toast("🪞 Espejo abierto.")}}
   /* pone una zona como espejo: la ventana muestra ese tramo y la marca con un recuadro */
   async function mirSetZone(z,fit){if(!MIR)return;MIR.zone=z;window.__mz=z;
-    if(fit){try{await MIR.kc.fitRange(z.t0,z.t1)}catch(e){}if(!MIR)return}
-    MIR.kc.setGuest({z:[{name:"eagRect",points:[{timestamp:z.t0,value:z.hi},{timestamp:z.t1,value:z.lo}],extendData:{fill:"rgba(226,181,92,.06)",noAxis:true},styles:{rect:{color:"rgba(226,181,92,.06)",borderColor:"rgba(226,181,92,.7)",borderStyle:"dashed"}}}]},"mirZ");
+    if(fit){/* espera a que lleguen las velas de la nueva temporalidad y encuadra justo la zona (alejando o acercando) */
+      const kc=MIR.kc,want=()=>{try{const P=kc.getPeriod();return P.multiplier*({minute:6e4,hour:36e5,day:864e5,week:6048e5}[P.timespan]||0)}catch(e){return 0}};
+      for(let i=0;i<40&&MIR&&MIR.zone===z;i++){const L=kc.chart.getDataList(),ms=want();if(L.length>5&&(!ms||Math.abs((L[L.length-2].timestamp-L[L.length-3].timestamp)-ms)<ms*0.5))break;await new Promise(r=>setTimeout(r,150))}
+      if(!MIR||MIR.zone!==z)return;try{await MIR.kc.fitRange(z.t0,z.t1)}catch(e){}if(!MIR)return;
+      /* una segunda pasada por si la carga del historial movió la vista */
+      setTimeout(()=>{try{MIR&&MIR.zone===z&&MIR.kc.fitRange(z.t0,z.t1)}catch(e){}},450)}
+    MIR.kc.setGuest({z:[{name:"eagRect",points:[{timestamp:z.t0,value:z.hi},{timestamp:z.t1,value:z.lo}],extendData:{fill:"rgba(226,181,92,.06)",noAxis:true,noEv:true},styles:{rect:{color:"rgba(226,181,92,.06)",borderColor:"rgba(226,181,92,.7)",borderStyle:"dashed"}}}]},"mirZ");
     MIR.lv={lo:z.lo,hi:z.hi,src:"zona"};mirTouches(true);mirPaintBtns();mirGhost(true)}
   function mirOff(){if(!MIR)return;const m=MIR;MIR=null;clearInterval(m.T);cancelAnimationFrame(m.raf);try{m.unMove&&m.unMove();m.ro&&m.ro.disconnect();window.klinecharts&&window.klinecharts.dispose(m.kc.chart)}catch(e){}
     panes.forEach(q=>{try{q.kc.setGuest({},"mirC");q.kc.setGuest({},"mirG")}catch(e){}});try{m.w.remove()}catch(e){}
@@ -827,7 +832,7 @@ function start(){
     if(nt!==MIR.tf){MIR.tf=nt;if(!MIR.ownTf){try{MIR.kc.setPeriod(perFind(nt))}catch(e){}}return}
     /* la temporalidad del espejo cambió (sola o porque la cambiaste dentro): vuelve a mostrar la zona marcada */
     {const tb=MIR.w.querySelector('[data-a="tf"]');if(tb&&tb.textContent!==pt)tb.textContent=pt}
-    if(pt!==MIR.ptf){MIR.ptf=pt;if(pt!==MIR.tf)MIR.ownTf=true;else MIR.ownTf=false;const z=MIR.zone;if(z)setTimeout(()=>{if(MIR&&MIR.zone===z)mirSetZone(z,true)},900);else setTimeout(()=>mirBack(3),1100);return}
+    if(pt!==MIR.ptf){MIR.ptf=pt;if(pt!==MIR.tf)MIR.ownTf=true;else MIR.ownTf=false;const z=MIR.zone;if(z)setTimeout(()=>{if(MIR&&MIR.zone===z)mirSetZone(z,true)},120);else setTimeout(()=>mirBack(3),1100);return}
     try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange();const a=L[Math.max(0,Math.floor(r.realFrom))],b=L[Math.min(L.length-1,Math.ceil(r.realTo)-1)];
       const f=t=>new Date(t).toLocaleDateString("es-CO",{day:"numeric",month:"short"})+(/[mH]$/.test(pt)?" "+new Date(t).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):"");
       const sp=MIR.w.querySelector("[data-rng]");if(sp&&a&&b&&MIR.rk!==a.timestamp+"|"+b.timestamp+pt&&(MIR.rk=a.timestamp+"|"+b.timestamp+pt))sp.textContent=`Pasado · ${f(a.timestamp)} – ${f(b.timestamp)}${MIR.ownTf?" · "+pt:""}`}catch(e){}

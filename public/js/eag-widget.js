@@ -440,7 +440,8 @@ function registerAll(){
   const zoneAxis=({overlay,coordinates,precision})=>{if((overlay.extendData||{}).noAxis)return[];if(coordinates.length<4||!overlay.points||overlay.points.length<4)return[];const c=(overlay.extendData||{}).color||GOLD;
     return[axY(coordinates[0].y,overlay.points[0].value,c,precision),axY(coordinates[3].y,overlay.points[3].value,c,precision)]};
   [["eagZone","zoneR"],["eagRect","rect"],["eagBuyZone","buy"],["eagSellZone","sell"]].forEach(([n,k])=>KC.registerOverlay(Object.assign({name:n,totalStep:3,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
-    createPointFigures:boxFig(k),performEventPressedMove:boxMove},(k==="buy"||k==="sell")?{createYAxisFigures:boxAxis(k)}:{createYAxisFigures:zoneAxis})));
+    /* noEv: marco de referencia (la zona del espejo) que no atrapa el mouse, así se pueden mover los dibujos que tiene adentro */
+    createPointFigures:a=>{const F=boxFig(k)(a)||[];return a.overlay&&a.overlay.extendData&&a.overlay.extendData.noEv?F.map(f=>Object.assign({},f,{ignoreEvent:true})):F},performEventPressedMove:boxMove},(k==="buy"||k==="sell")?{createYAxisFigures:boxAxis(k)}:{createYAxisFigures:zoneAxis})));
   /* líneas horizontales y verticales: su precio (en la regla) o su hora (abajo) siempre marcados, no solo al seleccionarlas */
   try{const lc=o=>((o.styles||{}).line||{}).color||GOLD;
     const H=["horizontalStraightLine","horizontalRayLine","horizontalSegment","priceLine"],V=["verticalStraightLine","verticalRayLine","verticalSegment"];
@@ -1884,7 +1885,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     /* muestra exactamente ese tramo de tiempo (si es más viejo que lo cargado, trae el historial) */
     fitRange:async(t0,t1)=>{try{let L=chart.getDataList();if(!L.length||t0<L[0].timestamp)await loadData(t0);await new Promise(r=>setTimeout(r,90));L=chart.getDataList();
       let i0=L.findIndex(k=>k.timestamp>=t0),i1=L.findIndex(k=>k.timestamp>=t1);if(i0<0)return false;if(i1<0)i1=L.length-1;const n=Math.max(6,i1-i0+1),W=chartEl.clientWidth-(typeof axW==="number"?axW:60);
-      chart.setBarSpace(Math.max(1.5,Math.min(40,W/(n*1.3))));await new Promise(r=>setTimeout(r,20));centerOn(L[Math.round((i0+i1)/2)].timestamp);return true}catch(e){return false}},
+      chart.setBarSpace(Math.max(1.5,Math.min(70,W/(n*1.3))));await new Promise(r=>setTimeout(r,20));centerOn(L[Math.round((i0+i1)/2)].timestamp);return true}catch(e){return false}},
     /* el dibujo que estás haciendo ahora (para reflejarlo en el Modo espejo antes de soltarlo) */
     liveDraw:()=>{if(!drawingId)return null;try{const ov=chart.getOverlayById(drawingId);if(!ov||!ov.points||!ov.points.length)return null;const L=chart.getDataList();
       return{name:ov.name,points:ov.points.map(p=>({timestamp:p.timestamp||(L[Math.max(0,Math.min(L.length-1,p.dataIndex))]||{}).timestamp,value:p.value}))}}catch(e){return null}},
