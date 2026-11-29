@@ -20,6 +20,10 @@ const TOOLS = [
     input_schema: { type: "object", properties: { precio: { type: "number" }, texto: { type: "string" } }, required: ["precio"] } },
   { name: "borrar_dibujos", description: "Borra dibujos del gráfico activo: 'ultimo' borra el último que se hizo, 'todos' borra todos (pide confirmación al usuario en el navegador).",
     input_schema: { type: "object", properties: { cuales: { type: "string", enum: ["ultimo", "todos"] } }, required: ["cuales"] } },
+  { name: "dibujar", description: "Dibuja automáticamente CUALQUIER herramienta de EAG Charts por su clave (ver 'Herramientas de dibujo' en el estado del gráfico). Ej.: zona de compra = eagBuyZone, zona de venta = eagSellZone, zona = eagZone, rectángulo = eagRect, línea de tendencia = segment, horizontal = horizontalStraightLine. Para zonas/rectángulos da precio y precio2 (arriba/abajo); para líneas, precio. velas_atras: desde cuántas velas atrás empieza (por defecto 30).",
+    input_schema: { type: "object", properties: { clave: { type: "string" }, precio: { type: "number" }, precio2: { type: "number" }, velas_atras: { type: "number" }, texto: { type: "string" } }, required: ["clave", "precio"] } },
+  { name: "usar_herramienta", description: "Selecciona una herramienta de dibujo para que el usuario la dibuje él mismo con el mouse (cuando no dice precios o pide 'ponme la herramienta de...').",
+    input_schema: { type: "object", properties: { clave: { type: "string" } }, required: ["clave"] } },
   { name: "alerta_precio", description: "Abre el formulario de alerta de precio ya lleno para que el usuario la confirme.",
     input_schema: { type: "object", properties: { precio: { type: "number" } }, required: ["precio"] } },
   { name: "funcion", description: "Abre, activa o apaga una función de EAG Charts.",
@@ -34,6 +38,8 @@ const SYSTEM = `Eres "Arte", el asistente de voz de EAG Charts, la plataforma de
 Hablas con Nicolás Ardila, CEO y profesor de El Arte Gráfico. Responde SIEMPRE en español de Colombia, corto y natural, porque tu respuesta se lee en voz alta: una o dos frases, sin listas, sin markdown, sin emojis.
 Cuando te pida hacer algo en el gráfico, usa las herramientas (puedes usar varias en orden). Si falta un dato (por ejemplo el precio), pregunta en una frase.
 Precios: usa los números del contexto; "quince mil seiscientos" = 15600. Si dice "aquí" o "el precio actual", usa el último precio del contexto.
+Conoces TODAS las herramientas de dibujo de EAG Charts: su lista (clave = nombre) viene en el estado del gráfico. "Nuestra zona de compra" es eagBuyZone y "zona de venta" es eagSellZone. Si pide una herramienta con precios, usa "dibujar"; si no da precios, usa "usar_herramienta" para que él la dibuje.
+Funciones propias de EAG Charts (herramienta "funcion"): Modo espejo, Término de hora, Marcar vela, Aviso de gap, Ver solo dibujos, Modo Clase, Láser, Replay, Journal, Marcador, Aviso de swap.
 Para mercados usa solo tickers de la lista del contexto (Boom 1000 = BOOM1000, Crash 500 = CRASH500, Volatility 75 = R_75, etc.).
 Si te pide análisis, describe lo que muestran las velas y sus dibujos (tendencia, zonas tocadas, gaps), sin prometer resultados ni decirle que entre o salga de una operación: la decisión es suya.`;
 

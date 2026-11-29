@@ -703,7 +703,7 @@ function themeStyles(light,eag){
 const deep=(a,b)=>{for(const k in b){if(b[k]&&typeof b[k]==="object"&&!Array.isArray(b[k])){a[k]=deep(a[k]&&typeof a[k]==="object"?a[k]:{},b[k])}else a[k]=b[k]}return a};
 
 /* ===================== Widget ===================== */
-window.EAGTools={icon:(k,s)=>tsvg(k,s),name:k=>TNAME[k]||k};
+window.EAGTools={icon:(k,s)=>tsvg(k,s),name:k=>TNAME[k]||k,list:()=>TOOLS.flatMap(g=>g.items.filter(i=>i[0]!=="-").map(i=>[i[0],i[1],g.t]))};
 window.EAGWidget=function(o){
   registerAll();
   const root=o.container;root.classList.add("eagw");

@@ -37,6 +37,7 @@ function context(deep){const P=X.active(),k=P&&P.kc;if(!k)return"";let s="";try{
   const D=(k.drawings()||[]).slice(-25);if(D.length)s+="Dibujos del usuario: "+D.map(d=>d.name.replace(/^eag/,"")+"@"+(d.points||[]).slice(0,2).map(q=>f(q.value)).join("–")).join("; ")+"\n";
   try{const G=window.EAGGaps&&window.EAGGaps._last()[sy.ticker];if(G&&G.length)s+="Gaps pendientes: "+G.slice(0,10).map(g=>`${g.tf} ${f(g.lo)}–${f(g.hi)}`).join("; ")+"\n"}catch(e){}
   s+=`Espejo ${window.__eagMirror&&window.__eagMirror.state()?"abierto":"cerrado"}.\n`}catch(e){}
+  try{s+="Herramientas de dibujo de EAG Charts (clave = nombre): "+window.EAGTools.list().map(t=>t[0]+"="+t[1]).join("; ")+"\n"}catch(e){}
   s+="Mercados disponibles (ticker = nombre): "+X.markets().slice(0,160).map(m=>m.t+"="+m.n).join(", ");return s}
 
 /* ---------- acciones ---------- */
@@ -55,6 +56,13 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
   case"linea_horizontal":{await ready(k);const L=k.chart.getDataList();k.importDrawings([{name:"horizontalStraightLine",points:[{timestamp:L[L.length-1].timestamp,value:+a.precio}]}]);return`Línea en ${a.precio}.`}
   case"borrar_dibujos":{if(a.cuales==="todos"){if(!confirm("¿Borrar TODOS los dibujos de este mercado?"))return"El usuario canceló.";k.clearDrawings();return"Dibujos borrados."}
     return k.removeLastDrawing()?"Último dibujo borrado.":"No hay dibujos."}
+  case"usar_herramienta":{const T=window.EAGTools.list();const t=T.find(x=>x[0]===a.clave);if(!t)return"No existe esa herramienta.";k.startTool(a.clave);return`Herramienta "${t[1]}" lista: dibújala en el gráfico.`}
+  case"dibujar":{await ready(k);const T=window.EAGTools.list();const t=T.find(x=>x[0]===a.clave);if(!t)return"No existe esa herramienta.";const L=k.chart.getDataList();if(!L.length)return"Sin velas.";
+    const back=Math.max(2,Math.min(L.length-1,+a.velas_atras||30)),t0=L[L.length-1-back].timestamp,t1=L[L.length-1].timestamp;const p1=+a.precio,p2=a.precio2!=null?+a.precio2:null;
+    if(!isFinite(p1))return"Falta el precio.";
+    const pts=p2==null||!isFinite(p2)?[{timestamp:t0,value:p1},{timestamp:t1,value:p1}]:[{timestamp:t0,value:Math.max(p1,p2)},{timestamp:t1,value:Math.min(p1,p2)}];
+    if(/^(horizontalStraightLine|horizontalRayLine|priceLine|eagClose)$/.test(a.clave))pts.length=1;
+    k.importDrawings([{name:a.clave,points:pts,extendData:a.texto?{text:a.texto}:undefined}]);return`${t[1]} dibujada${p2!=null?` entre ${Math.min(p1,p2)} y ${Math.max(p1,p2)}`:` en ${p1}`}.`}
   case"alerta_precio":{X.alert(+a.precio);return`Abrí la alerta en ${a.precio} para que la confirmes.`}
   case"funcion":{const f=FEAT[a.nombre];if(!f)return"Función desconocida.";f(a.accion);return`${a.nombre.replace(/_/g," ")} ${a.accion||"abierto"}.`}
   case"mover_grafico":{if(!a.a||a.a==="ahora"){k.chart.scrollToRealTime(300);return"Al presente."}const t=Date.parse(a.a);if(!isFinite(t))return"Fecha no válida.";k.chart.scrollToTimestamp(t,300);return"Gráfico movido."}
