@@ -686,6 +686,17 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     <div class="wfoot"><span class="wrng">${[["1D",1],["5D",5],["1M",30],["3M",90],["6M",180],["1A",365],["Todo",0]].map(([t,d])=>`<button data-d="${d}" title="${d?"Ver "+t:"Ver todo el historial cargado"}">${t}</button>`).join("")}</span><span class="wsp"></span>
       <span class="wcd" title="Tiempo para el cierre de la vela"></span><span class="wclk" title="Hora de Colombia (UTC-5)"></span><i class="wsep"></i><button class="wax" data-ax="percentage" title="Escala en porcentaje">%</button><button class="wax" data-ax="log" title="Escala logarítmica">log</button><button class="wax" data-ax="normal" title="Escala normal (automática)">auto</button></div>`;
   const $=s=>root.querySelector(s),chartEl=$(".wchart"),dbar=$(".dbar");
+  /* borde de la barra de dibujo: arrástralo a la izquierda y la barra se esconde dejando una tirita; tócala (o arrástrala a la derecha) para sacarla otra vez */
+  const dgrip=document.createElement("div");dgrip.className="dgrip";dgrip.title="Arrastra a la izquierda para esconder la barra de dibujo";dbar.after(dgrip);
+  const dstrip=document.createElement("button");dstrip.className="dstrip";dstrip.title="Sacar la barra de dibujo (toca o arrastra a la derecha)";dstrip.innerHTML='<i></i>';dbar.before(dstrip);
+  function setDbMin(on,user){root.classList.toggle("db-min",!!on);setTimeout(()=>{try{chart.resize()}catch(e){}},30);if(user&&o.onDbMin)o.onDbMin(!!on)}
+  [dgrip,dstrip].forEach(el=>el.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();const x0=e.clientX;let done=false;try{el.setPointerCapture(e.pointerId)}catch(x){}el.classList.add("act");
+    el.onpointermove=ev=>{if(done)return;const dx=ev.clientX-x0;if(el===dgrip&&dx<-24){done=true;setDbMin(true,true)}else if(el===dstrip&&dx>18){done=true;setDbMin(false,true)}};
+    el.onpointerup=el.onpointercancel=ev=>{el.onpointermove=null;el.classList.remove("act");if(!done&&el===dstrip&&Math.abs(ev.clientX-x0)<6)setDbMin(false,true)}}));
+  if(o.getDbMin&&o.getDbMin())root.classList.add("db-min");
+  /* el agarre va justo en el borde de la barra (a la derecha o a la izquierda según dónde esté) */
+  const placeGrip=()=>{const w=dbar.offsetWidth;if(!w)return;const r=!!root.closest(".db-right");dgrip.style.left=r?"auto":(w-4)+"px";dgrip.style.right=r?(w-4)+"px":"auto"};
+  if(window.ResizeObserver)new ResizeObserver(placeGrip).observe(dbar);setTimeout(placeGrip,300);
   if(o.timezone)EAG_TZ=o.timezone;const chart=KC.init(chartEl,{locale:"es-ES",timezone:o.timezone});(window.__eagCharts=window.__eagCharts||[]).push(chart);
   let sym=o.symbol,per=o.period,theme=o.theme||"dark",extra={},gen=0,subKey=null,ready=false,selId=null;let lastTouch=false;
   const ind=Object.assign({main:[],sub:{},params:{},st:{},hid:{}},o.indicators||{});ind.st=ind.st||{};ind.hid=ind.hid||{};ind.sub=ind.sub&&!Array.isArray(ind.sub)?ind.sub:{};
@@ -1868,7 +1879,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   ind.main.forEach(n=>addInd(n,"main",true));const subs=Object.keys(ind.sub);ind.sub={};subs.forEach(n=>addInd(n,"sub",true));
   loadData();
 
-  return{rawData:()=>RAW.slice(),closeTool:on=>on===undefined?ctOn:closeTool(on),
+  return{setDbMin:on=>setDbMin(on,false),rawData:()=>RAW.slice(),closeTool:on=>on===undefined?ctOn:closeTool(on),
     pickArea:(cb,noZoom)=>zoomTool(true,cb,noZoom),picking:()=>!!(zoomOn&&pickCb),cancelPick:()=>zoomTool(false),
     /* muestra exactamente ese tramo de tiempo (si es más viejo que lo cargado, trae el historial) */
     fitRange:async(t0,t1)=>{try{let L=chart.getDataList();if(!L.length||t0<L[0].timestamp)await loadData(t0);await new Promise(r=>setTimeout(r,90));L=chart.getDataList();

@@ -1637,6 +1637,23 @@ html.light{--fl-sh:0 14px 36px -14px rgba(20,24,40,.28),0 1px 4px rgba(20,24,40,
 .tfav.pinned .tg{cursor:default!important;opacity:.35;background:radial-gradient(circle,var(--mut) 1.1px,transparent 1.5px) 0 0/6px 6px}
 .tfav.pinned{border-color:color-mix(in srgb,var(--gold) 55%,transparent)!important}
 .tfav .tmin{margin-left:0!important;border-left:0!important}.tfav.vert .tpin{margin:3px 0 0;border-left:0!important;border-top:1px solid var(--fl-bd)!important;height:30px!important}.tfav.vert .tmin{border-top:0!important;margin:0!important}
+
+/* barra de dibujo escondible: tirita mínima para volver a sacarla */
+.wbody{position:relative}
+.dgrip{position:absolute;top:0;bottom:0;left:41px;width:7px;z-index:6;cursor:ew-resize;touch-action:none}
+.dgrip::after{content:"";position:absolute;top:50%;left:2px;width:3px;height:42px;margin-top:-21px;border-radius:3px;background:color-mix(in srgb,var(--gold) 55%,transparent);opacity:0;transition:opacity .15s}
+.dgrip:hover::after,.dgrip.act::after{opacity:1}
+.app.db-right .dgrip{left:auto;right:41px}
+.dstrip{display:none;position:absolute;top:0;bottom:0;left:0;width:12px;z-index:6;border:0;padding:0;cursor:pointer;touch-action:none;background:linear-gradient(90deg,color-mix(in srgb,var(--gold) 14%,var(--bg2)),var(--bg2));border-right:1px solid var(--fl-bd,var(--line))}.dstrip:hover{background:color-mix(in srgb,var(--gold) 22%,var(--bg2))}
+.dstrip i{position:absolute;top:50%;left:3px;width:6px;height:56px;margin-top:-28px;border-radius:4px;background:linear-gradient(180deg,var(--gold2),var(--gold));opacity:.75;box-shadow:0 0 10px -2px color-mix(in srgb,var(--gold) 70%,transparent)}
+.dstrip:hover i,.dstrip.act i{opacity:1}
+.app.db-right .dstrip{left:auto;right:0;border-right:0;border-left:1px solid var(--fl-bd,var(--line))}
+.db-min .dbar,.db-min .dgrip{display:none!important}
+.db-min .dstrip{display:block}
+.db-min .wbody{grid-template-columns:minmax(0,1fr)!important;padding-left:12px}
+.app.db-right .db-min .wbody{padding-left:0;padding-right:12px}
+@media (max-width:760px),(hover:none){.dgrip,.dstrip{display:none!important}.db-min .wbody{padding:0!important}.db-min .dbar{display:flex!important}}
+.mw-c .dgrip,.mw-c .dstrip{display:none!important}
 </style>
 </head>
 <body>
