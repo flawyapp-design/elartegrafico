@@ -730,7 +730,7 @@ function start(){
   function mirOn(z0){if(MIR)return mirOff();const P0=mirMain();let sy,tf;try{sy=P0.kc.getSymbol().ticker;tf=P0.kc.getPeriod().text}catch(e){return}
     const g=MGEO();const w=document.createElement("div");w.className="mir-win";w.setAttribute("role","dialog");w.setAttribute("aria-label","Espejo del pasado");
     w.innerHTML=`<div class="mw-h"><span class="mw-t"><b>🪞 Espejo</b><span data-rng>Pasado</span></span>
-        <span class="mw-b"><button data-a="last" title="Llevar el espejo a la última vez que el precio estuvo en este nivel">⟲<span> Última vez aquí</span></button><button data-a="zone" title="Encierra con un recuadro la parte del pasado que quieres usar como espejo">⬚<span> Zona</span></button><button data-a="clean" title="Limpio: sin precio ni hora, solo las velas. Tócalo para ver el precio y la hora otra vez">✦<span> Limpio</span></button><button data-a="ghost" title="Fantasma: las velas del espejo transparentes encima de tu gráfico, al mismo precio">👻</button><button data-a="back" title="Más atrás">◀◀</button>
+        <span class="mw-b"><button data-a="tf" class="mw-tf" title="Temporalidad del espejo (independiente del gráfico grande)">${tf}</button><button data-a="last" title="Llevar el espejo a la última vez que el precio estuvo en este nivel">⟲<span> Última vez aquí</span></button><button data-a="zone" title="Encierra con un recuadro la parte del pasado que quieres usar como espejo">⬚<span> Zona</span></button><button data-a="clean" title="Limpio: sin precio ni hora, solo las velas. Tócalo para ver el precio y la hora otra vez">✦<span> Limpio</span></button><button data-a="ghost" title="Fantasma: las velas del espejo transparentes encima de tu gráfico, al mismo precio">👻</button><button data-a="back" title="Más atrás">◀◀</button>
         <span class="mw-sz"><button data-sz="s" title="Pequeño">S</button><button data-sz="m" title="Mediano">M</button><button data-sz="l" title="Grande">L</button></span><button data-a="min" title="Minimizar">–</button><button data-a="x" title="Cerrar el espejo">✕</button></span></div>
       <div class="mw-sum" data-sum hidden></div><div class="mw-c"><div class="kc"></div></div><i class="mw-rz" title="Arrastra para cambiar el tamaño"></i>`;
     /* va junto al menú de temporalidades para que ese menú salga por encima de la ventana */
@@ -776,6 +776,7 @@ function start(){
     w.querySelector('[data-a="last"]').onclick=()=>mirLast();
     w.querySelector('[data-a="zone"]').onclick=()=>{if(MIR.zone){MIR.zone=null;MIR.kc.setGuest({},"mirZ");mirPaintBtns();mirGhost(true);toast("Zona del espejo quitada.");return}
       try{MIR.kc.pickArea(z=>{if(!MIR)return;mirSetZone(z,false);toast("⬚ Zona del espejo elegida.")})}catch(e){}};
+    w.querySelector('[data-a="tf"]').onclick=e=>{e.stopPropagation();const P={kc:MIR.kc};pop.hidden||pop.dataset.for!=="tf"?openTF(P,e.currentTarget):closePop()};
     w.querySelector('[data-a="clean"]').onclick=()=>{SAVE.mirClean=SAVE.mirClean!==true;save();w.classList.toggle("clean",SAVE.mirClean);try{MIR.kc.restyle();MIR.kc.chart.resize()}catch(e){}mirPaintBtns();toast(SAVE.mirClean?"✦ Espejo limpio: sin precio ni hora.":"Espejo con precio y hora.")};
     w.querySelector('[data-a="ghost"]').onclick=()=>{MIR.ghost=!MIR.ghost;mirPaintBtns();mirGhost(true);toast(MIR.ghost?"👻 Fantasma: las velas del espejo se ven encima de tu gráfico, al mismo precio, con lo que pasó después.":"Fantasma apagado.")};
     if(window.ResizeObserver){let rq=0;const ro=new ResizeObserver(()=>{if(rq)return;rq=requestAnimationFrame(()=>{rq=0;try{const ww=w.offsetWidth;w.classList.toggle("nw",ww<600);w.classList.toggle("xnw",ww<420);MIR&&MIR.kc.chart.resize()}catch(e){}})});ro.observe(w);ro.observe(w.querySelector(".mw-c"));MIR.ro=ro}
@@ -825,6 +826,7 @@ function start(){
     if(ns!==MIR.sym){MIR.sym=ns;MIR.tf=nt;MIR.ptf=nt;MIR.ownTf=false;MIR.zone=null;MIR.lv=null;try{MIR.kc.setSymbol(findInfo(ns),perFind(nt));MIR.kc.setGuest({},"mirZ")}catch(e){}mirPaintBtns();setTimeout(()=>mirBack(3),1100);return}
     if(nt!==MIR.tf){MIR.tf=nt;if(!MIR.ownTf){try{MIR.kc.setPeriod(perFind(nt))}catch(e){}}return}
     /* la temporalidad del espejo cambió (sola o porque la cambiaste dentro): vuelve a mostrar la zona marcada */
+    {const tb=MIR.w.querySelector('[data-a="tf"]');if(tb&&tb.textContent!==pt)tb.textContent=pt}
     if(pt!==MIR.ptf){MIR.ptf=pt;if(pt!==MIR.tf)MIR.ownTf=true;else MIR.ownTf=false;const z=MIR.zone;if(z)setTimeout(()=>{if(MIR&&MIR.zone===z)mirSetZone(z,true)},900);else setTimeout(()=>mirBack(3),1100);return}
     try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange();const a=L[Math.max(0,Math.floor(r.realFrom))],b=L[Math.min(L.length-1,Math.ceil(r.realTo)-1)];
       const f=t=>new Date(t).toLocaleDateString("es-CO",{day:"numeric",month:"short"})+(/[mH]$/.test(pt)?" "+new Date(t).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):"");
