@@ -47,6 +47,8 @@ const TOOLS = [
       precios: { type: "array", items: { type: "number" }, description: "nuevos precios de cada punto (líneas)" },
       color: { type: "string", description: "hex, ej. #089981" }, grosor: { type: "number" }, texto: { type: "string" }, bloquear: { type: "boolean" }, borrar: { type: "boolean" } },
       required: ["id"] } },
+  { name: "ajustar_voz", description: "Cambia la voz con la que respondes: volumen 0-100 (\"más duro\" = sube unos 20, \"más bajito\" = baja unos 20), velocidad 0.7-1.6 (normal 1.05), silencio=true para no hablar.",
+    input_schema: { type: "object", properties: { volumen: { type: "number" }, velocidad: { type: "number" }, silencio: { type: "boolean" } } } },
   { name: "tocar", description: "Toca cualquier botón o control visible de la pantalla por su id (lista 'Botones y controles visibles' del estado, o la que devuelve una acción anterior). Úsalo para todo lo que no tenga una herramienta propia: abrir menús, indicadores, diseños, replay, chat, temas, etc. Después de tocar, te digo qué apareció nuevo para que sigas (por ejemplo, abrir un menú y luego tocar la opción). ver_todo=true si necesitas la lista completa otra vez.",
     input_schema: { type: "object", properties: { id: { type: "string" }, ver_todo: { type: "boolean" } }, required: ["id"] } },
   { name: "escribir", description: "Escribe en un campo visible (por ejemplo el buscador de indicadores o de mercados). enter=true para confirmar.",
