@@ -1577,8 +1577,9 @@ function start(){
   document.addEventListener("contextmenu",e=>{if(!editable(e.target))e.preventDefault()});
   /* ---------- barra superior ordenada: grupos con separador y lo menos usado en "Más" (cada cosa se puede fijar a la barra) ---------- */
   function organizeTop(){const top=$("#top");if(!top||top.dataset.org)return;top.dataset.org="1";
-    const X=[["lzb","Puntero láser","Para explicar: tus alumnos lo ven en Modo Clase"],["pipb","Gráfico flotante","Ver el gráfico encima de otra app"],["clb","Modo Clase","Zonas del profe y quién te sigue"],["instb","Instalar como app","EAG Charts en tu escritorio o celular"],["fsb","Pantalla completa","Toda la plataforma sin bordes"]];
-    if(!Array.isArray(SAVE.topPins))SAVE.topPins=API.isAdmin&&API.isAdmin()?["clb","fsb"]:["fsb"];
+    /* láser, gráfico flotante, Modo Clase, espejo, término de hora y swap viven en ✦ Exclusivas (allá se fijan con 📌) */
+    const X=[["instb","Instalar como app","EAG Charts en tu escritorio o celular"],["fsb","Pantalla completa","Toda la plataforma sin bordes"]];
+    if(!Array.isArray(SAVE.topPins))SAVE.topPins=["fsb"];{const mv=SAVE.topPins.filter(id=>["lzb","pipb","clb"].includes(id));if(mv.length){SAVE.exPins=Array.from(new Set((Array.isArray(SAVE.exPins)?SAVE.exPins:[]).concat(mv)));SAVE.topPins=SAVE.topPins.filter(id=>!mv.includes(id));save();try{window.EAGExclusivas&&window.EAGExclusivas.applyPins()}catch(e){}}}
     /* en celular (pantalla angosta) también van al menú las alertas y la configuración, y nada queda fijado */
     const narrow=innerWidth<700;if(narrow)X.push(["alb","Alertas de precio","Avisos cuando el precio llegue a tu nivel"],["cfgb","Configuración","Apariencia, barras, sonidos y atajos"]);
     const pins=()=>narrow?[]:SAVE.topPins;
@@ -1595,8 +1596,8 @@ function start(){
       if(DEV==="cel"&&SAVE.m5off){menu.insertAdjacentHTML("beforeend",`<div class="tmr"><button class="tgo" data-m5on><span style="font-size:18px">📱</span><span><b>Modo celular</b><small>Vista ordenada con pestañas abajo</small></span></button></div>`);menu.querySelector("[data-m5on]").onclick=()=>{window.EAGMobile&&window.EAGMobile.enable()}}
       {const u=API.profile&&API.profile()||{};menu.insertAdjacentHTML("beforeend",`<div class="tmr tses"><button class="tgo" data-logout><span style="font-size:17px">⎋</span><span><b>Cerrar sesión</b><small>${esc(u.username||"")}${u.username?" · ":""}vuelves a ingresar aquí mismo</small></span></button></div>`);
         menu.querySelector("[data-logout]").onclick=()=>{menu.hidden=true;window.__chartsLogout()}}
-      {const sw=(SAVE.swap||{});menu.insertAdjacentHTML("afterbegin",`<div class="tmr"><button class="tgo" data-swap><span style="font-size:17px">⏰</span><span><b>Aviso de swap</b><small>${sw.on?"Activo · "+(sw.mode==="manual"?(sw.time||"")+" (manual)":"5:00 p. m. Nueva York"):"Te aviso minutos antes de que se cobre el swap"}</small></span></button></div>`);
-        menu.querySelector("[data-swap]").onclick=()=>{menu.hidden=true;window.EAGSwap&&window.EAGSwap.open(document.getElementById("moreb"))}}
+      menu.insertAdjacentHTML("afterbegin",`<div class="tmr tex"><button class="tgo" data-exo><span class="tex-i">✦</span><span><b>Funciones exclusivas</b><small>Espejo, término de hora, láser, clase, swap y más</small></span></button></div>`);
+        menu.querySelector("[data-exo]").onclick=()=>{menu.hidden=true;window.EAGExclusivas&&window.EAGExclusivas.open()};
       menu.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{menu.hidden=true;const el=g(b.dataset.go)||document.getElementById(b.dataset.go);el&&el.click()});
       menu.querySelectorAll("[data-pin]").forEach(b=>b.onclick=e=>{e.stopPropagation();const id=b.dataset.pin,P=SAVE.topPins,i=P.indexOf(id);if(i>=0)P.splice(i,1);else P.push(id);save();place();paintMenu()})};
     /* las que no están fijadas quedan guardadas (ocultas) para que sigan funcionando desde el menú */
