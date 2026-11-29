@@ -751,13 +751,17 @@ function start(){
   async function mirSetZone(z,fit){if(!MIR)return;MIR.zone=z;window.__mz=z;
     if(fit){/* espera a que lleguen las velas de la nueva temporalidad y encuadra justo la zona (alejando o acercando) */
       const kc=MIR.kc,want=()=>{try{const P=kc.getPeriod();return P.multiplier*({minute:6e4,hour:36e5,day:864e5,week:6048e5}[P.timespan]||0)}catch(e){return 0}};
-      for(let i=0;i<40&&MIR&&MIR.zone===z;i++){const L=kc.chart.getDataList(),ms=want();if(L.length>5&&(!ms||Math.abs((L[L.length-2].timestamp-L[L.length-3].timestamp)-ms)<ms*0.5))break;await new Promise(r=>setTimeout(r,150))}
-      if(!MIR||MIR.zone!==z)return;try{await MIR.kc.fitRange(z.t0,z.t1)}catch(e){}if(!MIR)return;
+      for(let i=0;i<60&&MIR&&MIR.zone===z;i++){const L=kc.chart.getDataList(),ms=want();if(!(kc.busy&&kc.busy())&&L.length>5&&(!ms||Math.abs((L[L.length-2].timestamp-L[L.length-3].timestamp)-ms)<ms*0.5))break;await new Promise(r=>setTimeout(r,150))}
+      if(!MIR||MIR.zone!==z)return;
+      /* aviso mientras trae velas viejas: "Buscando tu zona…" */
+      const sum=MIR.w.querySelector("[data-sum]"),old=sum&&sum.innerHTML;let shown=false;MIR.fitting=true;
+      try{await MIR.kc.fitRange(z.t0,z.t1,{onProgress:n=>{if(!MIR||!sum)return;shown=true;sum.hidden=false;sum.innerHTML=`<b>🔎 Buscando tu zona en ${MIR.kc.getPeriod().text}…</b> <span>trayendo velas más antiguas (${n})</span>`}})}catch(e){}
+      if(!MIR)return;MIR.fitting=false;if(shown&&sum){sum.innerHTML=old||"";MIR.tkey="";mirTouches(true)}
       /* vigila unos segundos: si la carga del historial (o la temporalidad nueva) movió la vista y la zona quedó fuera, la vuelve a encuadrar; se detiene si tú mueves el espejo */
       const gen=(MIR.fitGen=(MIR.fitGen||0)+1);let touched=false;const stop=()=>{touched=true};MIR.w.addEventListener("pointerdown",stop,{once:true,capture:true});MIR.w.addEventListener("wheel",stop,{once:true,capture:true,passive:true});
       for(let n=0;n<10;n++){await new Promise(r=>setTimeout(r,350));if(!MIR||MIR.zone!==z||MIR.fitGen!==gen||touched)break;
         try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange();const a=L[Math.max(0,Math.floor(r.realFrom))],b=L[Math.min(L.length-1,Math.ceil(r.realTo)-1)];
-          if(!a||!b||z.t0<a.timestamp||z.t1>b.timestamp+1)await MIR.kc.fitRange(z.t0,z.t1)}catch(e){}}}
+          if(!MIR.fitting&&(!a||!b||z.t0<a.timestamp||z.t1>b.timestamp+1))await MIR.kc.fitRange(z.t0,z.t1,{noLoad:true})}catch(e){}}}
     MIR.kc.setGuest({z:[{name:"eagRect",points:[{timestamp:z.t0,value:z.hi},{timestamp:z.t1,value:z.lo}],extendData:{fill:"rgba(226,181,92,.06)",noAxis:true,noEv:true},styles:{rect:{color:"rgba(226,181,92,.06)",borderColor:"rgba(226,181,92,.7)",borderStyle:"dashed"}}}]},"mirZ");
     MIR.lv={lo:z.lo,hi:z.hi,src:"zona"};mirTouches(true);mirPaintBtns();mirGhost(true)}
   function mirOff(){if(!MIR)return;const m=MIR;MIR=null;clearInterval(m.T);cancelAnimationFrame(m.raf);try{m.unMove&&m.unMove();m.ro&&m.ro.disconnect();window.klinecharts&&window.klinecharts.dispose(m.kc.chart)}catch(e){}
@@ -790,9 +794,11 @@ function start(){
     if(window.ResizeObserver){let rq=0;const ro=new ResizeObserver(()=>{if(rq)return;rq=requestAnimationFrame(()=>{rq=0;try{const ww=w.offsetWidth;w.classList.toggle("nw",ww<600);w.classList.toggle("xnw",ww<420);MIR&&MIR.kc.chart.resize()}catch(e){}})});ro.observe(w);ro.observe(w.querySelector(".mw-c"));MIR.ro=ro}
     mirFav();mirPaintBtns()}
   /* tus dibujos favoritos también dentro del espejo: dibujas directo en el pasado (se guarda igual en el gráfico grande) */
-  function mirFav(){if(!MIR)return;const box=MIR.w.querySelector("[data-fav]"),T=window.EAGTools;if(!box||!T)return;const L=SAVE.toolFav||[];box.hidden=!L.length;
-    box.innerHTML=L.map(k=>`<button data-t="${k}" title="${esc(T.name(k))} (en el espejo)">${T.icon(k,16)}</button>`).join("")+`<span class="mw-fh">Dibuja aquí en el pasado</span>`;
-    box.querySelectorAll("[data-t]").forEach(b=>b.onclick=e=>{e.stopPropagation();box.querySelectorAll("[data-t]").forEach(x=>x.classList.toggle("on",x===b));try{MIR.kc.startTool(b.dataset.t)}catch(x){}setTimeout(()=>b.classList.remove("on"),4000)})}
+  function mirFav(){if(!MIR)return;const box=MIR.w.querySelector("[data-fav]"),T=window.EAGTools;if(!box||!T)return;const L=(SAVE.toolFav||[]).filter(k=>k!=="eagCandleTool"&&k!=="eagCloseTool");box.hidden=false;
+    box.innerHTML=`<button data-x="cmk" class="mw-x" title="Marcar vela dentro del espejo">${T.icon("eagCandleTool",16)}</button><button data-x="ct" class="mw-x" title="Término de hora dentro del espejo">${T.icon("eagCloseTool",16)}</button><i class="mw-sep"></i>`+L.map(k=>`<button data-t="${k}" title="${esc(T.name(k))} (en el espejo)">${T.icon(k,16)}</button>`).join("")+`<span class="mw-fh">Dibuja aquí en el pasado</span>`;
+    box.querySelectorAll("[data-t]").forEach(b=>b.onclick=e=>{e.stopPropagation();box.querySelectorAll("[data-t]").forEach(x=>x.classList.toggle("on",x===b));try{MIR.kc.startTool(b.dataset.t)}catch(x){}setTimeout(()=>b.classList.remove("on"),4000)});
+    box.querySelector('[data-x="cmk"]').onclick=e=>{e.stopPropagation();try{MIR.kc.markTool(!MIR.kc.markTool())}catch(x){}};
+    box.querySelector('[data-x="ct"]').onclick=e=>{e.stopPropagation();try{MIR.kc.closeTool(!MIR.kc.closeTool())}catch(x){}}}
   function mirPaintBtns(){if(!MIR)return;const q=s=>MIR.w.querySelector(s);q('[data-a="ghost"]').classList.toggle("on",MIR.ghost);q('[data-a="clean"]').classList.toggle("on",SAVE.mirClean===true);q('[data-a="zone"]').classList.toggle("on",!!MIR.zone);q('[data-a="zone"]').innerHTML=MIR.zone?"⬚<span> Quitar zona</span>":"⬚<span> Zona</span>"}
   function mirBack(screens){try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange(),n=Math.max(20,r.realTo-r.realFrom);
     /* nunca más atrás que lo cargado: siempre queda una pantalla llena de velas (al llegar al borde se cargan más) */

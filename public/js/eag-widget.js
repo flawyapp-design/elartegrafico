@@ -1906,10 +1906,18 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
 
   return{markTool:on=>on===undefined?(ctOn&&ctMode==="mark"):closeTool(on,"mark"),setDbMin:on=>setDbMin(on,false),rawData:()=>RAW.slice(),closeTool:on=>on===undefined?(ctOn&&ctMode==="close"):closeTool(on,"close"),
     pickArea:(cb,noZoom)=>zoomTool(true,cb,noZoom),picking:()=>!!(zoomOn&&pickCb),cancelPick:()=>zoomTool(false),
-    /* muestra exactamente ese tramo de tiempo (si es más viejo que lo cargado, trae el historial) */
-    fitRange:async(t0,t1)=>{try{let L=chart.getDataList();if(!L.length||t0<L[0].timestamp)await loadData(t0);await new Promise(r=>setTimeout(r,90));L=chart.getDataList();
+    /* muestra exactamente ese tramo de tiempo. Si es más viejo que lo cargado, trae velas más antiguas POR PARTES y las agrega
+       (sin borrar el gráfico ni recargar todo), así no se traba ni salta al presente. opts.noLoad: solo encuadra con lo que ya hay */
+    fitRange:async(t0,t1,opts)=>{try{opts=opts||{};const g=gen;let L=chart.getDataList();
+      if(!opts.noLoad&&L.length&&t0<L[0].timestamp&&!noMore&&XF!=="renko"){
+        for(let n=0;n<14&&L.length&&t0<L[0].timestamp+msOf(per)*5;n++){const first=L[0].timestamp,to2=first-1,from2=to2-msOf(per)*990;
+          let old=[];try{old=await o.datafeed.getHistoryKLineData(sym,per,from2,to2)}catch(e){break}if(g!==gen)return false;
+          const seen=new Set();old=old.filter(k=>k.timestamp<first&&!seen.has(k.timestamp)&&seen.add(k.timestamp)).sort((x,y)=>x.timestamp-y.timestamp);if(!old.length){noMore=true;break}
+          RAW=old.concat(RAW);try{chart.applyMoreData(viewOf(old),true)}catch(e){break}L=chart.getDataList();opts.onProgress&&opts.onProgress(n+1)}}
+      if(g!==gen)return false;L=chart.getDataList();
       let i0=L.findIndex(k=>k.timestamp>=t0),i1=L.findIndex(k=>k.timestamp>=t1);if(i0<0)return false;if(i1<0)i1=L.length-1;const n=Math.max(6,i1-i0+1),W=chartEl.clientWidth-(typeof axW==="number"?axW:60);
-      chart.setBarSpace(Math.max(1.5,Math.min(70,W/(n*1.3))));await new Promise(r=>setTimeout(r,20));centerOn(L[Math.round((i0+i1)/2)].timestamp);return true}catch(e){return false}},
+      chart.setBarSpace(Math.max(1,Math.min(70,W/(n*1.15))));await new Promise(r=>setTimeout(r,20));if(g!==gen)return false;centerOn(L[Math.round((i0+i1)/2)].timestamp);return L[0].timestamp<=t0+msOf(per)*5}catch(e){return false}},
+    busy:()=>!ready,
     /* el dibujo que estás haciendo ahora (para reflejarlo en el Modo espejo antes de soltarlo) */
     liveDraw:()=>{if(!drawingId)return null;try{const ov=chart.getOverlayById(drawingId);if(!ov||!ov.points||!ov.points.length)return null;const L=chart.getDataList();
       return{name:ov.name,points:ov.points.map(p=>({timestamp:p.timestamp||(L[Math.max(0,Math.min(L.length-1,p.dataIndex))]||{}).timestamp,value:p.value}))}}catch(e){return null}},
