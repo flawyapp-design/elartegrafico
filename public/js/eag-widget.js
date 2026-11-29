@@ -84,13 +84,13 @@ function registerAll(){
     const V={needDefaultPointFigure:true,needDefaultXAxisFigure:false,needDefaultYAxisFigure:true,createXAxisFigures:xLab};
     KC.registerOverlay(Object.assign({name:"horizontalStraightLine",totalStep:2,
       createPointFigures:({coordinates,bounding})=>coordinates.length?[L1({x:0,y:coordinates[0].y},{x:bounding.width,y:coordinates[0].y})]:[]},H));
-    /* Término de hora: dónde cerró exactamente el cuerpo de una vela (línea fucsia hacia la derecha) */
+    /* Término de hora: dónde cerró exactamente el cuerpo de una vela (línea fucsia hacia atrás, para ver qué zonas del pasado quedaron habilitadas) */
     const hhmm=ts=>{try{return new Intl.DateTimeFormat("es-CO",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:EAG_TZ||undefined}).format(new Date(ts))}catch(e){return""}};
     KC.registerOverlay(Object.assign({name:"eagClose",totalStep:2,needDefaultPointFigure:true,
       createPointFigures:({overlay,coordinates,bounding})=>{if(!coordinates.length)return[];const c=coordinates[0],col=lineCol(overlay,null),e=overlay.extendData||{};
-        return[{type:"line",attrs:{coordinates:[c,{x:bounding.width,y:c.y}]},styles:{color:col,size:1.6}},
+        return[{type:"line",attrs:{coordinates:[{x:0,y:c.y},c]},styles:{color:col,size:1.6}},
           {type:"circle",ignoreEvent:true,attrs:{x:c.x,y:c.y,r:3.5},styles:{style:"fill",color:col}},
-          {type:"text",ignoreEvent:true,attrs:{x:c.x+6,y:c.y-4,text:"Cierre "+(e.tc?hhmm(e.tc):""),baseline:"bottom"},styles:{color:"#fff",size:Math.max(10,AXF-1),backgroundColor:col,paddingLeft:5,paddingRight:5,paddingTop:2,paddingBottom:2,borderRadius:3}}]},
+          {type:"text",ignoreEvent:true,attrs:{x:c.x-6,y:c.y-4,text:"Cierre "+(e.tc?hhmm(e.tc):""),align:"right",baseline:"bottom"},styles:{color:"#fff",size:Math.max(10,AXF-1),backgroundColor:col,paddingLeft:5,paddingRight:5,paddingTop:2,paddingBottom:2,borderRadius:3}}]},
       performEventPressedMove:({points,performPoint})=>{/* se mueve solo en el tiempo/precio que tocas, como una línea normal */}},H));
     /* vela resaltada mientras eliges (solo se ve en el modo Término de hora) */
     KC.registerOverlay({name:"eagHiC",totalStep:2,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
@@ -99,8 +99,8 @@ function registerAll(){
         return[{type:"rect",ignoreEvent:true,attrs:{x:c.x-hb-6,y:0,width:hb*2+12,height:bounding.height},styles:{style:"fill",color:"rgba(255,61,187,.10)"}},
           {type:"line",ignoreEvent:true,attrs:{coordinates:[{x:c.x,y:y(k[1])},{x:c.x,y:y(k[2])}]},styles:{color:col,size:1.5}},
           {type:"rect",ignoreEvent:true,attrs:{x:c.x-hb,y:Math.min(yo,yc),width:hb*2,height:Math.max(1.5,Math.abs(yc-yo))},styles:{style:"stroke_fill",color:col,borderColor:"#fff",borderSize:1}},
-          {type:"line",ignoreEvent:true,attrs:{coordinates:[{x:c.x,y:yc},{x:bounding.width,y:yc}]},styles:{color:"#ff3dbb",size:1.2,style:"dashed",dashedValue:[5,4]}},
-          {type:"text",ignoreEvent:true,attrs:{x:c.x+hb+8,y:yc-5,text:"Cierre "+(e.tc?hhmm(e.tc):""),baseline:"bottom"},styles:{color:"#fff",size:11,backgroundColor:"#ff3dbb",paddingLeft:5,paddingRight:5,paddingTop:2,paddingBottom:2,borderRadius:3}}]}});
+          {type:"line",ignoreEvent:true,attrs:{coordinates:[{x:0,y:yc},{x:c.x,y:yc}]},styles:{color:"#ff3dbb",size:1.2,style:"dashed",dashedValue:[5,4]}},
+          {type:"text",ignoreEvent:true,attrs:{x:c.x-hb-8,y:yc-5,text:"Cierre "+(e.tc?hhmm(e.tc):""),align:"right",baseline:"bottom"},styles:{color:"#fff",size:11,backgroundColor:"#ff3dbb",paddingLeft:5,paddingRight:5,paddingTop:2,paddingBottom:2,borderRadius:3}}]}});
     KC.registerOverlay(Object.assign({name:"horizontalRayLine",totalStep:3,
       createPointFigures:({coordinates,bounding})=>{if(!coordinates.length)return[];const e={x:0,y:coordinates[0].y};if(!coordinates[1]||coordinates[0].x<coordinates[1].x)e.x=bounding.width;return[L1(coordinates[0],e)]},
       performEventPressedMove:sameY,performEventMoveForDrawing:({currentStep,points,performPoint})=>{if(currentStep===2&&points[0])performPoint.value=points[0].value}},H));
