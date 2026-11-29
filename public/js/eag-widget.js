@@ -55,7 +55,7 @@ let registered=false;let EAG_TZ="America/Bogota";
 /* tamaño de letra de la regla (lo pone cada gráfico en applyStyles): las etiquetas de los dibujos crecen igual que los precios */
 let AXF=11;const axPad=()=>Math.round(AXF*.28);
 /* eje del tiempo: siempre tamaño normal (el tamaño de letra del usuario solo agranda la regla de precios) */
-const axStX=bg=>({color:"#fff",size:11,backgroundColor:bg,paddingLeft:5,paddingRight:5,paddingTop:3,paddingBottom:3,borderRadius:2});
+const axStX=bg=>({color:"#fff",size:AXF,backgroundColor:bg,paddingLeft:5,paddingRight:5,paddingTop:3,paddingBottom:3,borderRadius:2});
 const axSt=(bg,x)=>Object.assign({color:"#fff",size:AXF,backgroundColor:bg,paddingLeft:Math.round(AXF*.4),paddingRight:Math.round(AXF*.4),paddingTop:axPad(),paddingBottom:axPad(),borderRadius:2},x||{});
 function registerAll(){
   if(registered)return;registered=true;
@@ -1787,7 +1787,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     if(o.getClean&&o.getClean()){const off={show:false};chart.setStyles({xAxis:{show:false},yAxis:{show:false},grid:{show:false},candle:{tooltip:{showRule:"none"},priceMark:{show:false}},indicator:{tooltip:{showRule:"none"}},crosshair:{horizontal:{text:off},vertical:{text:off}}})}
     if(hideC){const z="rgba(0,0,0,0)";chart.setStyles({candle:{bar:{upColor:z,downColor:z,noChangeColor:z,upBorderColor:z,downBorderColor:z,noChangeBorderColor:z,upWickColor:z,downWickColor:z,noChangeWickColor:z},
       area:{lineColor:z,backgroundColor:[{offset:0,color:z},{offset:1,color:z}]},priceMark:{show:false}}})}
-    cdl.style.fontSize=(f-0.5)+"px";cdc.style.fontSize=Math.min(f,13)+"px";AXF=f;ensureLp();if(ready&&offR!=null&&offF!==f){offF=f;fixOffR()}offF=f;placeCdl()}
+    cdl.style.fontSize=(f-0.5)+"px";cdc.style.fontSize=Math.min(f,13)+"px";if(o.getAxLab)AXF=+o.getAxLab()||11;ensureLp();if(ready&&offR!=null&&offF!==f){offF=f;fixOffR()}offF=f;placeCdl()}
   /* decimales del precio: automático o los que elija el usuario */
   const dec=()=>{const d=o.getDecimals&&o.getDecimals();return d==null||d==="auto"?(sym.pricePrecision||3):+d};
   function applyDec(){try{chart.setPriceVolumePrecision(dec(),0)}catch(e){}}
