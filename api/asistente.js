@@ -62,13 +62,14 @@ module.exports = async (req, res) => {
 
   const msgs = Array.isArray(b.messages) ? b.messages.slice(-24) : [];
   if (!msgs.length) return res.status(400).json({ error: "Sin mensaje" });
-  const ctx = typeof b.context === "string" ? b.context.slice(0, 24000) : "";
+  /* el estado del gráfico viaja DENTRO del mensaje del usuario (no en el system): así el system nunca cambia
+     y los bloques de razonamiento de la conversación siguen siendo válidos entre llamadas */
   const deep = !!b.analisis;
   try {
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: deep ? MODEL_ANALISIS : MODEL, max_tokens: deep ? 700 : 400, system: SYSTEM + "\n\nEstado actual del gráfico:\n" + ctx, tools: TOOLS, messages: msgs })
+      body: JSON.stringify({ model: deep ? MODEL_ANALISIS : MODEL, max_tokens: deep ? 700 : 400, system: SYSTEM, tools: TOOLS, messages: msgs })
     });
     const j = await r.json();
     if (!r.ok) return res.status(502).json({ error: (j && j.error && j.error.message) || "Error de la API", type: j && j.error && j.error.type });

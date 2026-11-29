@@ -61,11 +61,12 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
   }}catch(e){return"No se pudo: "+e.message}return"Acción desconocida."}
 
 /* ---------- conversación ---------- */
-async function call(messages,deep){const token=await X.token();const r=await fetch("/api/asistente",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token,messages,context:context(deep),analisis:deep})});
+async function call(messages,deep){const token=await X.token();const r=await fetch("/api/asistente",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token,messages,analisis:deep})});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error==="falta_clave"?"Falta la clave de Anthropic en Vercel (ANTHROPIC_API_KEY).":j.error||("Error "+r.status));return j}
 async function ask(q){if(busy)return;busy=true;open();add("yo",q);thinking(true);
   const deep=/analiza|análisis|qué ves|que ves|cómo ves|como ves|explica|tendencia|qué opinas|que opinas/i.test(q);
-  hist.push({role:"user",content:q});let final="";
+  /* el estado actual del gráfico va pegado a tu pedido (solo en este turno) */
+  const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido]\n${q}`});let final="";
   try{for(let step=0;step<5;step++){const j=await call(hist,deep);const C=j.content||[];hist.push({role:"assistant",content:C});
       const txt=C.filter(c=>c.type==="text").map(c=>c.text).join(" ").trim();if(txt)final=txt;
       const T=C.filter(c=>c.type==="tool_use");if(!T.length||j.stop_reason!=="tool_use")break;
@@ -73,7 +74,9 @@ async function ask(q){if(busy)return;busy=true;open();add("yo",q);thinking(true)
       hist.push({role:"user",content:res})}
     if(final){add("arte",final);say(final)}}
   catch(e){add("err",e.message);say("No pude conectarme: "+e.message)}
-  finally{thinking(false);busy=false;if(hist.length>30)hist=hist.slice(-20);while(hist.length&&(hist[0].role!=="user"||typeof hist[0].content!=="string"))hist.shift();startWake()}}
+  finally{thinking(false);busy=false;
+    /* turno terminado: se deja solo el texto (sin razonamiento interno ni el estado viejo del gráfico) para el próximo pedido */
+    try{if(hist[turn])hist[turn].content=q;hist=hist.map(m=>m.role==="assistant"&&Array.isArray(m.content)?{role:"assistant",content:m.content.filter(c=>c.type!=="thinking"&&c.type!=="redacted_thinking")}:m).filter(m=>!(m.role==="assistant"&&Array.isArray(m.content)&&!m.content.length))}catch(e){}if(hist.length>30)hist=hist.slice(-20);while(hist.length&&(hist[0].role!=="user"||typeof hist[0].content!=="string"))hist.shift();startWake()}}
 
 /* ---------- interfaz ---------- */
 function paintBtn(){if(!btn)return;btn.classList.toggle("on",listening);btn.classList.toggle("wake",!!wake);btn.title=listening?"Te escucho… (toca para terminar)":wake?'Di "Oye Arte…" o toca para hablar':"Hablar con Arte (Alt+A)"}
