@@ -780,16 +780,17 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   async function loadRange(){const g=++gen;ready=false;noMore=true;
     if(subKey){o.datafeed.unsubscribe(subKey.s,subKey.p);subKey=null}
     bulk=true;try{chart.clearData()}catch(e){}bulk=false;applyDec();paintBar();
-    const ms=msOf(per),span=Math.max(RANGE.t1-RANGE.t0,ms),pad=Math.max(span*.35,ms*12),from=RANGE.t0-pad,to=Math.min(Date.now(),RANGE.t1+pad);
+    /* si la zona no está tan lejos (hasta ~4.000 velas), se carga seguido desde la zona hasta hoy: sin huecos en el tiempo,
+       los dibujos quedan exactos y hay precio en vivo. Si está muy atrás, solo la zona con su margen. */
+    const ms=msOf(per),span=Math.max(RANGE.t1-RANGE.t0,ms),pad=Math.max(span*.35,ms*12),from=RANGE.t0-pad,toNow=(Date.now()-from)/ms<=4000,to=toNow?Date.now():Math.min(Date.now(),RANGE.t1+pad);
     let list=[];try{list=await o.datafeed.getHistoryKLineData(sym,per,from,to)}catch(e){}if(g!==gen)return;
     /* si el tramo no cupo en un pedido (p. ej. muchas velas de 1m), se completa hacia atrás */
-    for(let n=0;n<5&&list&&list.length&&list[0].timestamp>from+ms;n++){let more=[];try{more=await o.datafeed.getHistoryKLineData(sym,per,from,list[0].timestamp-1)}catch(e){break}if(g!==gen)return;more=(more||[]).filter(k=>k.timestamp<list[0].timestamp);if(!more.length)break;list=more.concat(list)}
+    for(let n=0;n<6&&list&&list.length&&list[0].timestamp>from+ms;n++){let more=[];try{more=await o.datafeed.getHistoryKLineData(sym,per,from,list[0].timestamp-1)}catch(e){break}if(g!==gen)return;more=(more||[]).filter(k=>k.timestamp<list[0].timestamp);if(!more.length)break;list=more.concat(list)}
     /* además un pedacito del presente (las últimas velas): la zona del pasado y, a la derecha, lo que pasa ahora en vivo */
-    let now=[];if(to<Date.now()-ms*2){try{now=await o.datafeed.getHistoryKLineData(sym,per,Date.now()-ms*(RANGE.live||90),Date.now())}catch(e){}if(g!==gen)return}
-    const seen=new Set();list=(list||[]).filter(k=>k.timestamp>=from-ms&&k.timestamp<=to).concat(now||[]).filter(k=>!seen.has(k.timestamp)&&seen.add(k.timestamp)).sort((x,y)=>x.timestamp-y.timestamp);
+    const seen=new Set();list=(list||[]).filter(k=>k.timestamp>=from-ms&&k.timestamp<=to+ms).filter(k=>!seen.has(k.timestamp)&&seen.add(k.timestamp)).sort((x,y)=>x.timestamp-y.timestamp);
     XF=xfNow();RAW=list.slice();chart.applyNewData(viewOf(list),false);autoScale();ready=true;applyStyles();offR=null;fixOffR(true);restoreDrawings();
-    RANGE.cut=now&&now.length&&to<Date.now()-ms*2?now[0].timestamp:null;
-    o.datafeed.subscribe(sym,per,d=>{if(g===gen){liveUpdate(d);cdKick(120)}});subKey={s:sym,p:per};
+    RANGE.cut=null;RANGE.live=toNow;
+    if(toNow){o.datafeed.subscribe(sym,per,d=>{if(g===gen){liveUpdate(d);cdKick(120)}});subKey={s:sym,p:per}}
     /* encuadra la zona completa */
     await new Promise(r=>setTimeout(r,30));if(g!==gen)return;const L=chart.getDataList();if(!L.length)return;
     let i0=L.findIndex(k=>k.timestamp>=RANGE.t0),i1=L.findIndex(k=>k.timestamp>=RANGE.t1);if(i0<0)i0=0;if(i1<0)i1=L.length-1;
