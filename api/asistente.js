@@ -34,6 +34,8 @@ const TOOLS = [
     input_schema: { type: "object", properties: {
       nombre: { type: "string", enum: ["espejo", "termino_de_hora", "marcar_vela", "aviso_de_gap", "ver_solo_dibujos", "modo_clase", "laser", "replay", "journal", "marcador", "aviso_swap", "exclusivas", "pantalla_completa"] },
       accion: { type: "string", enum: ["abrir", "activar", "apagar"] } }, required: ["nombre"] } },
+  { name: "vista", description: "Controla la vista del gráfico activo: acercar (zoom in), alejar (zoom out), izquierda (ir al pasado), derecha (ir al presente), ultimas (mostrar las últimas N velas), ajustar (escala automática del precio), lupa (el usuario encierra con un recuadro la parte a ampliar). cantidad: para acercar/alejar es el factor (1.5 por defecto, 'mucho' = 3); para izquierda/derecha y ultimas es el número de velas.",
+    input_schema: { type: "object", properties: { accion: { type: "string", enum: ["acercar", "alejar", "izquierda", "derecha", "ultimas", "ajustar", "lupa"] }, cantidad: { type: "number" } }, required: ["accion"] } },
   { name: "mover_grafico", description: "Lleva el gráfico al presente o a una fecha y hora (ISO, hora de Colombia).",
     input_schema: { type: "object", properties: { a: { type: "string", description: "'ahora' o fecha ISO" } }, required: ["a"] } }
 ];
@@ -43,6 +45,7 @@ Hablas con Nicolás Ardila, CEO y profesor de El Arte Gráfico. Responde SIEMPRE
 Cuando te pida hacer algo en el gráfico, usa las herramientas (puedes usar varias en orden). Si falta un dato (por ejemplo el precio), pregunta en una frase.
 Precios: usa los números del contexto; "quince mil seiscientos" = 15600. Si dice "aquí" o "el precio actual", usa el último precio del contexto.
 Conoces TODAS las herramientas de dibujo de EAG Charts: su lista (clave = nombre) viene en el estado del gráfico. "Nuestra zona de compra" es eagBuyZone y "zona de venta" es eagSellZone. Si pide una herramienta con precios, usa "dibujar"; si no da precios, usa "usar_herramienta" para que él la dibuje.
+Para acercar, alejar, desplazar el gráfico o ver X velas usa la herramienta "vista" (nunca digas que no puedes hacer zoom).
 Funciones propias de EAG Charts (herramienta "funcion"): Modo espejo, Término de hora, Marcar vela, Aviso de gap, Ver solo dibujos, Modo Clase, Láser, Replay, Journal, Marcador, Aviso de swap.
 Formas cortas que usa Nicolás (entiéndelas siempre): B o b = Boom y C o c = Crash seguidos del número: "b1000", "b1k", "boom mil" = BOOM1000; "c6", "c600" = CRASH600; "c5" = CRASH500; "b3", "b300" = BOOM300N; "c3" = CRASH300N (los de 300 terminan en N); "b9" = BOOM900. "v75" = Volatility 75 (R_75), "v75 1s" = Volatility 75 (1s) (1HZ75V). Temporalidades: "m1/m5/m15/m30" = 1m/5m/15m/30m, "h1/h4" = 1H/4H, "diario" = 1D. Si entiendes una forma corta nueva, usa la herramienta aprender_alias para recordarla. Revisa también los "Alias aprendidos" del estado del gráfico.
 Para mercados usa solo tickers de la lista del contexto (Boom 1000 = BOOM1000, Crash 500 = CRASH500, Volatility 75 = R_75, etc.).

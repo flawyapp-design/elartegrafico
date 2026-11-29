@@ -1937,7 +1937,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   ind.main.forEach(n=>addInd(n,"main",true));const subs=Object.keys(ind.sub);ind.sub={};subs.forEach(n=>addInd(n,"sub",true));
   loadData();
 
-  return{removeLastDrawing:()=>{const ids=[...ovs.keys()];if(!ids.length)return false;removeOv(ids[ids.length-1]);return true},clearDrawings:()=>{[...ovs.keys()].forEach(id=>removeOv(id))},undoDrawing:()=>undo(),
+  return{autoScale:()=>{try{autoScale()}catch(e){}},removeLastDrawing:()=>{const ids=[...ovs.keys()];if(!ids.length)return false;removeOv(ids[ids.length-1]);return true},clearDrawings:()=>{[...ovs.keys()].forEach(id=>removeOv(id))},undoDrawing:()=>undo(),
     rangeCut:()=>RANGE&&RANGE.cut||null,setRange:r=>{const n=r&&r.t0&&r.t1?{t0:r.t0,t1:r.t1}:null;if(JSON.stringify(n)===JSON.stringify(RANGE)&&n)return;RANGE=n;loadData()},inRange:()=>!!RANGE,markTool:on=>on===undefined?(ctOn&&ctMode==="mark"):closeTool(on,"mark"),setDbMin:on=>setDbMin(on,false),rawData:()=>RAW.slice(),closeTool:on=>on===undefined?(ctOn&&ctMode==="close"):closeTool(on,"close"),
     pickArea:(cb,noZoom)=>zoomTool(true,cb,noZoom),picking:()=>!!(zoomOn&&pickCb),cancelPick:()=>zoomTool(false),
     /* muestra exactamente ese tramo de tiempo. Si es más viejo que lo cargado, trae velas más antiguas POR PARTES y las agrega

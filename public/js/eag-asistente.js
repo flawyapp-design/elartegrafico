@@ -68,6 +68,12 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
   case"olvidar_alias":{const C=cfg(),d=String(a.dice||"").toLowerCase().trim();if(!(d in C.alias))return"Ese alias no estaba guardado.";delete C.alias[d];X.save();return`Olvidé "${d}".`}
   case"alerta_precio":{X.alert(+a.precio);return`Abrí la alerta en ${a.precio} para que la confirmes.`}
   case"funcion":{const f=FEAT[a.nombre];if(!f)return"Función desconocida.";f(a.accion);return`${a.nombre.replace(/_/g," ")} ${a.accion||"abierto"}.`}
+  case"vista":{const c=k.chart,bs=c.getBarSpace(),W=(k.el&&k.el.querySelector(".wchart")||{}).clientWidth||c.getSize().width||800,n=+a.cantidad;
+    switch(a.accion){case"acercar":c.setBarSpace(Math.min(60,bs*(n>1?n:1.6)));return"Acerqué el gráfico.";case"alejar":c.setBarSpace(Math.max(1,bs/(n>1?n:1.6)));return"Alejé el gráfico.";
+      case"izquierda":c.scrollByDistance((n>0?n:40)*bs,300);return`Me moví ${n>0?n:40} velas al pasado.`;case"derecha":c.scrollByDistance(-(n>0?n:40)*bs,300);return`Me moví ${n>0?n:40} velas hacia el presente.`;
+      case"ultimas":{const N=n>3?n:100;c.setBarSpace(Math.max(1,Math.min(60,(W-70)/N)));c.scrollToRealTime(200);return`Mostrando las últimas ${N} velas.`}
+      case"ajustar":try{k.autoScale?k.autoScale():c.setPaneOptions({id:"candle_pane",axisOptions:{scrollZoomEnabled:true}})}catch(e){}c.scrollToRealTime(200);return"Ajusté la escala.";
+      case"lupa":k.zoomTool(true);return"Lupa lista: encierra la parte que quieres ver de cerca."}return"Acción de vista desconocida."}
   case"mover_grafico":{if(!a.a||a.a==="ahora"){k.chart.scrollToRealTime(300);return"Al presente."}const t=Date.parse(a.a);if(!isFinite(t))return"Fecha no válida.";k.chart.scrollToTimestamp(t,300);return"Gráfico movido."}
   }}catch(e){return"No se pudo: "+e.message}return"Acción desconocida."}
 
