@@ -70,8 +70,7 @@ function tiles(){const T=[],add=(id,ic,t,fn,badge)=>T.push({id,ic,t,fn,badge});c
   if(vis("instb"))add("instb","📲","Instalar app",()=>tap("instb"));
   if(vis("fsb"))add("fsb","⛶","Pantalla completa",()=>tap("fsb"));
   add("acad","🏠","Academia",()=>{const a=document.querySelector(".brand");a&&(location.href=a.href)});
-  add("ctimecfg","⚙️","Término de hora · opciones",()=>{window.EAGCierre&&window.EAGCierre.open()});
-  add("ctime","⏱️","Término de hora",()=>{const P=(window.__eagPanes||[]).find(q=>q.el&&q.el.classList.contains("act"))||(window.__eagPanes||[])[0];P&&P.kc&&P.kc.closeTool(true)});
+  add("ctimecfg","⏱️","Término de hora",()=>{window.EAGCierre&&window.EAGCierre.open()});
   add("mirror","🪞","Modo espejo",()=>{window.__eagMirror&&window.__eagMirror.toggle()});
   add("swap","⏰","Aviso de swap",()=>{window.EAGSwap&&window.EAGSwap.open(null)});
   add("logout","⎋","Cerrar sesión",()=>{window.__chartsLogout&&window.__chartsLogout()});

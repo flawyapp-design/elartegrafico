@@ -253,7 +253,7 @@ function start(){
     <header class="top" id="top">
       <a class="brand" href="${ACAD}" title="Volver a la academia"><img src="assets/logo_circle.webp" alt=""><b>EAG <span>Charts</span></b></a>
       <div class="lay" role="group" aria-label="Distribución">${LAYS.map(([k,n,svg,t])=>`<button data-l="${k}" class="${(n>2||k==="l2")&&k!=="mtf"?"dk":""}${k==="mtf"?" mtfb":""}" title="${t}"><svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.4">${svg}</svg>${k==="mtf"?'<span class="t">Multi-TF</span>':""}</button>`).join("")}</div>
-      <button class="btn mirb" id="mirb" title="Modo espejo: divide el gráfico en Pasado y Presente para ver zonas viejas mientras marcas en vivo (lo que marques sale en los dos)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M7 14l2-3 2 2"/><path d="M14 13l2-4 3 5"/></svg><span class="t">Espejo</span></button>
+      <button class="btn mirb" id="mirb" title="Modo espejo: eliges con un recuadro una zona del pasado y la ves en una ventana flotante mientras marcas en el presente"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M7 14l2-3 2 2"/><path d="M14 13l2-4 3 5"/></svg><span class="t">Espejo</span></button><button class="btn mirb ctb" id="ctb" title="Término de hora: marca dónde cerró cada vela, borra lo que ya se tocó y lo hace solo al terminar cada hora"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="7" width="5" height="9" rx="1"/><path d="M6.5 4v3M6.5 16v4"/><path d="M9 10h12" stroke="#ff3dbb"/></svg><span class="t">Término de hora</span></button>
       <button class="btn pfb" id="pfb" title="Perfil de trabajo: cada perfil guarda sus propios gráficos, mercados y dibujos. Toca para cambiar entre Operativa, Análisis o crear otro"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg><span class="pfk">Perfil:</span><span class="pfn" id="pfn"></span>${ICON.caret}</button>
       <span class="st" id="st"><i></i><span>Conectando…</span></span>
       <span class="grow"></span>
@@ -457,6 +457,7 @@ function start(){
     const fi=pop.querySelector(".pfin");if(fi){fi.onkeydown=e=>{e.stopPropagation();if(e.key==="Enter"){const k=pop.querySelector("[data-okren],[data-mk]");k&&k.click()}};setTimeout(()=>fi.focus(),30)}
     showPop(anchor,"left")}
   {const mb=$("#mirb");mb&&(mb.onclick=e=>{e.stopPropagation();window.__eagMirror&&window.__eagMirror.toggle()})}
+  {const cb=$("#ctb");cb&&(cb.onclick=e=>{e.stopPropagation();window.EAGCierre&&window.EAGCierre.open()})}
   $("#pfb").onclick=e=>{e.stopPropagation();if(!pop.hidden&&pop.dataset.for==="prof")return closePop();openProf($("#pfb"))};
   paintProf();
   /* ---------- en vivo: avisa al panel de admin que esta persona está usando los charts (cada 45 s, y al cambiar de mercado) ---------- */
@@ -1075,7 +1076,8 @@ function start(){
     return{ok:false,need,why:mode==="replay"?"El Replay del mercado es exclusivo del plan Oro: mira el mercado vela por vela, en varias temporalidades a la vez y con operaciones simuladas.":"La Práctica guiada es exclusiva del plan Diamond: estudia con mercado real proyección, zonas, rompimientos e impulsos, con corrección al instante."}};
   /* Replay sobre los gráficos normales (todas las herramientas, todo el pasado, cambiar temporalidad mientras avanza) */
   try{window.EAGSwap&&window.EAGSwap.init({SAVE,save,toast})}catch(e){}
-  try{window.EAGCierre&&window.EAGCierre.init({SAVE,save,toast,panes:()=>panes,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,candles:(tk,g,n)=>getCandles(tk,g,"latest",n)})}catch(e){}
+  try{window.EAGCierre&&window.EAGCierre.init({SAVE,save,toast,panes:()=>panes,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,candles:(tk,g,n)=>getCandles(tk,g,"latest",n),
+    favHas:()=>SAVE.toolFav.includes("eagCloseTool"),favToggle:()=>{SAVE.toolFav=SAVE.toolFav.includes("eagCloseTool")?SAVE.toolFav.filter(x=>x!=="eagCloseTool"):SAVE.toolFav.concat("eagCloseTool");if(SAVE.toolFav.length)SAVE.hide.tf=false;save();applyHide();renderToolFav()}})}catch(e){}
   if(window.EAGReplay)window.EAGReplay.init({feed,gran,SAVE,save,toast,onExit:()=>{Object.keys(MTFS).forEach(k=>buildMTF(+k))},panes:()=>panes.slice(0,visible()),active:()=>active,setSym:s=>setSym(s),perFind,
     host:()=>$("#appw")||document.body,grid:()=>$("#grid"),isPhone:()=>DEV==="cel",access:()=>proAccess("replay"),openPro:()=>window.EAGPro&&window.EAGPro.open("replay")});
   if(window.EAGPro){window.EAGPro.init({feed,syms:()=>SYMS,SAVE,save,toast,MAIN,access:proAccess,

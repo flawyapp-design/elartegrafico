@@ -36,12 +36,14 @@ function tick(){if(!X)return;const C=cfg();if(!C.auto)return;const g=EV[C.every]
 
 /* ---------- panel ---------- */
 function seg(key,opts){const C=cfg();return`<div class="ci-seg" data-k="${key}">${opts.map(([v,t])=>`<button data-v="${v}" class="${String(C[key])===String(v)?"on":""}">${t}</button>`).join("")}</div>`}
-function paint(){if(!pan)return;const C=cfg();const g=EV[C.every]||3600,next=(Math.floor(Date.now()/(g*1000))+1)*g*1000;
+function btn(){const b=document.getElementById("ctb");if(b){b.classList.toggle("on",!!pan);b.classList.toggle("auto",!!cfg().auto)}}
+function paint(){btn();if(!pan)return;const C=cfg();const g=EV[C.every]||3600,next=(Math.floor(Date.now()/(g*1000))+1)*g*1000;
   pan.classList.toggle("min",!!C.min);
   pan.innerHTML=`<div class="ci-h"><span class="ci-grip" title="Arrastra para mover"></span><b>⏱ Término de hora</b><span class="ci-st${C.auto?" on":""}">${C.auto?"Automático activo":"Manual"}</span>
       <button data-a="min" title="${C.min?"Abrir":"Minimizar"}">${C.min?"▢":"–"}</button><button data-a="x" title="Cerrar">✕</button></div>
     <div class="ci-b">
       <button class="ci-go" data-a="mark">Marcar una vela ahora</button>
+      ${X.favHas?`<label class="ci-sw"><input type="checkbox" data-fav ${X.favHas()?"checked":""}><i></i><span>Botón rápido en la barra de dibujos favoritos</span></label>`:""}
       <div class="ci-l">Borrar el gráfico hacia atrás</div><p class="ci-p">Esconde las velas del otro lado del cierre para ver solo lo que quedó habilitado.</p>
       ${seg("mask",[["auto","Auto: Boom arriba · Crash abajo"],["up","Siempre arriba"],["down","Siempre abajo"],["off","No borrar"]])}
       <div class="ci-l">Automático al terminar</div>
@@ -59,6 +61,7 @@ function paint(){if(!pan)return;const C=cfg();const g=EV[C.every]||3600,next=(Ma
     </div>`;
   pan.querySelectorAll(".ci-seg").forEach(sg=>sg.querySelectorAll("button").forEach(b=>b.onclick=()=>{const k=sg.dataset.k;let v=b.dataset.v;if(k==="keep")v=+v;C[k]=v;if(k==="every")C.last=0;X.save();paint();tick()}));
   pan.querySelector("[data-auto]").onchange=e=>{C.auto=e.target.checked;C.last=0;X.save();tick();paint();X.toast(C.auto?`⏱ Automático activo: al terminar cada ${C.every==="1D"?"día":C.every} se marca el cierre en ${C.where==="fav"?"tus favoritos":"los gráficos abiertos"}.`:"Automático apagado.")};
+  const fv=pan.querySelector("[data-fav]");fv&&(fv.onchange=()=>{X.favToggle();X.toast(X.favHas()?"⏱ Término de hora quedó en tu barra de favoritos.":"Quitado de la barra de favoritos.")});
   pan.querySelector("[data-notify]").onchange=e=>{C.notify=e.target.checked;X.save()};
   pan.querySelectorAll("[data-col]").forEach(b=>b.onclick=()=>{C.color=b.dataset.col;X.save();paint()});
   pan.querySelector('[data-a="x"]').onclick=close;
@@ -75,7 +78,7 @@ function place(){if(!pan)return;const C=cfg(),W=innerWidth,H=innerHeight,r=pan.g
   const x=C.x==null?W-r.width-16:C.x,y=C.y==null?72:C.y;pan.style.left=Math.max(4,Math.min(W-Math.min(r.width,W)-4,x))+"px";pan.style.top=Math.max(4,Math.min(H-50,y))+"px"}
 function open(){if(pan){close();return}pan=document.createElement("div");pan.className="ci-pan";pan.setAttribute("role","dialog");pan.setAttribute("aria-label","Término de hora");(X.host()||document.body).appendChild(pan);paint();requestAnimationFrame(place);
   pan._t=setInterval(()=>{if(pan&&!document.hidden&&!pan.matches(":hover"))paint()},30000)}
-function close(){if(!pan)return;clearInterval(pan._t);pan.remove();pan=null}
-window.EAGCierre={init(ctx){X=ctx;cfg();clearInterval(T);T=setInterval(tick,5000);tick();addEventListener("resize",()=>requestAnimationFrame(place))},
+function close(){if(!pan)return;clearInterval(pan._t);pan.remove();pan=null;btn()}
+window.EAGCierre={init(ctx){X=ctx;cfg();setTimeout(btn,0);clearInterval(T);T=setInterval(tick,5000);tick();addEventListener("resize",()=>requestAnimationFrame(place))},
   open,close,cfg,maskFor,_run:(B,g,f)=>runAuto(B,g,f),_tick:tick};
 })();
