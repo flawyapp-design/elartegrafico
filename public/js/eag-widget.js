@@ -101,6 +101,25 @@ function registerAll(){
           {type:"circle",ignoreEvent:true,attrs:{x:c.x,y:c.y,r:3.5},styles:{style:"fill",color:col}},
           {type:"text",ignoreEvent:true,attrs:{x:c.x-6,y:e.mask==="down"?c.y-4:e.mask==="up"?c.y+4:c.y-4,text:(e.auto?"⏱ ":"")+"Cierre "+(e.tc?hhmm(e.tc):""),align:"right",baseline:e.mask==="up"?"top":"bottom"},styles:{color:"#fff",size:Math.max(10,AXF-1),backgroundColor:col,paddingLeft:5,paddingRight:5,paddingTop:2,paddingBottom:2,borderRadius:3}}])},
       performEventPressedMove:({points,performPoint})=>{/* se mueve solo en el tiempo/precio que tocas, como una línea normal */}},H));
+    /* Marcar vela: la vela elegida (p. ej. de 1H) se ve como una franja en cualquier temporalidad: dónde empieza, dónde termina, su máximo, mínimo, apertura y cierre */
+    KC.registerOverlay({name:"eagCandleMark",totalStep:2,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
+      createPointFigures:({overlay,coordinates,bounding,xAxis,yAxis,barSpace})=>{const e=overlay.extendData||{},W=OVW.get(overlay.id);if(!coordinates.length||!xAxis||!yAxis||!W)return[];
+        const L=W.list();if(!L.length)return[];const ms=W.ms();
+        /* hora → posición (con fracciones dentro de una vela, y más allá de la última) */
+        const idx=t=>{let lo=0,hi=L.length-1;if(t<=L[0].timestamp)return(t-L[0].timestamp)/ms;if(t>=L[hi].timestamp)return hi+(t-L[hi].timestamp)/ms;while(lo<hi-1){const m=(lo+hi)>>1;if(L[m].timestamp<=t)lo=m;else hi=m}return lo+(t-L[lo].timestamp)/Math.max(1,L[lo+1].timestamp-L[lo].timestamp)};
+        const half=((barSpace&&barSpace.bar)||6)/2,x0=xAxis.convertToPixel(idx(e.t0))-half,x1=xAxis.convertToPixel(idx(e.t1))-half,w=Math.max(2,x1-x0);
+        const col=e.color||"#22d3ee",yh=yAxis.convertToPixel(e.h),yl=yAxis.convertToPixel(e.l),yo=yAxis.convertToPixel(e.o),yc=yAxis.convertToPixel(e.c),up=e.c>=e.o;
+        const F=[{type:"rect",ignoreEvent:true,attrs:{x:x0,y:0,width:w,height:bounding.height},styles:{style:"fill",color:hexA(col,.07)}},
+          {type:"line",ignoreEvent:true,attrs:{coordinates:[{x:x0,y:0},{x:x0,y:bounding.height}]},styles:{color:hexA(col,.7),size:1,style:"dashed",dashedValue:[4,4]}},
+          {type:"line",ignoreEvent:true,attrs:{coordinates:[{x:x0+w,y:0},{x:x0+w,y:bounding.height}]},styles:{color:hexA(col,.7),size:1,style:"dashed",dashedValue:[4,4]}},
+          {type:"rect",attrs:{x:x0,y:Math.min(yh,yl),width:w,height:Math.max(2,Math.abs(yl-yh))},styles:{style:"stroke",borderColor:col,borderSize:1.5,borderStyle:"solid"}},
+          {type:"rect",ignoreEvent:true,attrs:{x:x0,y:Math.min(yo,yc),width:w,height:Math.max(1.5,Math.abs(yc-yo))},styles:{style:"fill",color:hexA(up?"#22ab94":"#f23645",.22)}},
+          {type:"line",ignoreEvent:true,attrs:{coordinates:[{x:x0,y:yo},{x:x0+w,y:yo}]},styles:{color:hexA(col,.8),size:1,style:"dashed",dashedValue:[3,3]}},
+          {type:"line",ignoreEvent:true,attrs:{coordinates:[{x:x0,y:yc},{x:x0+w,y:yc}]},styles:{color:col,size:1.5}}];
+        const lab=`${e.tf||""} ${hhmm(e.t0)}–${hhmm(e.t1)}`;F.push({type:"text",ignoreEvent:true,attrs:{x:x0,y:Math.min(yh,yl)-4,text:lab,baseline:"bottom"},styles:{color:"#06212a",size:Math.max(10,AXF-1),backgroundColor:col,paddingLeft:5,paddingRight:5,paddingTop:2,paddingBottom:2,borderRadius:3}});
+        if(FOCUS(overlay))F.push({type:"text",ignoreEvent:true,attrs:{x:x0+w+4,y:yc,text:`A ${e.o} · C ${e.c} · Máx ${e.h} · Mín ${e.l}`,baseline:"middle"},styles:{color:"#fff",size:10.5,backgroundColor:"rgba(6,33,42,.85)",paddingLeft:5,paddingRight:5,paddingTop:2,paddingBottom:2,borderRadius:3}});
+        return F},
+      performEventPressedMove:({points,performPoint})=>{}});
     /* vela resaltada mientras eliges (solo se ve en el modo Término de hora) */
     KC.registerOverlay({name:"eagHiC",totalStep:2,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
       createPointFigures:({overlay,coordinates,bounding,barSpace,yAxis})=>{const c=coordinates[0],e=overlay.extendData||{};if(!c||!e.k||!yAxis)return[];const k=e.k,up=k[3]>=k[0],col=up?"#22ab94":"#f23645",hb=Math.max(2,(barSpace&&barSpace.halfGapBar)||3);
@@ -109,7 +128,7 @@ function registerAll(){
           {type:"line",ignoreEvent:true,attrs:{coordinates:[{x:c.x,y:y(k[1])},{x:c.x,y:y(k[2])}]},styles:{color:col,size:1.5}},
           {type:"rect",ignoreEvent:true,attrs:{x:c.x-hb,y:Math.min(yo,yc),width:hb*2,height:Math.max(1.5,Math.abs(yc-yo))},styles:{style:"stroke_fill",color:col,borderColor:"#fff",borderSize:1}},
           {type:"line",ignoreEvent:true,attrs:{coordinates:[{x:0,y:yc},{x:c.x,y:yc}]},styles:{color:"#ff3dbb",size:1.2,style:"dashed",dashedValue:[5,4]}},
-          {type:"text",ignoreEvent:true,attrs:{x:c.x-hb-8,y:yc-5,text:"Cierre "+(e.tc?hhmm(e.tc):""),align:"right",baseline:"bottom"},styles:{color:"#fff",size:11,backgroundColor:"#ff3dbb",paddingLeft:5,paddingRight:5,paddingTop:2,paddingBottom:2,borderRadius:3}}]}});
+          {type:"text",ignoreEvent:true,attrs:{x:c.x-hb-8,y:yc-5,text:e.mark?(e.tf+" "+hhmm(overlay.points[0].timestamp)+"–"+hhmm(e.tc)):"Cierre "+(e.tc?hhmm(e.tc):""),align:"right",baseline:"bottom"},styles:{color:"#fff",size:11,backgroundColor:"#ff3dbb",paddingLeft:5,paddingRight:5,paddingTop:2,paddingBottom:2,borderRadius:3}}]}});
     KC.registerOverlay(Object.assign({name:"horizontalRayLine",totalStep:3,
       createPointFigures:({coordinates,bounding})=>{if(!coordinates.length)return[];const e={x:0,y:coordinates[0].y};if(!coordinates[1]||coordinates[0].x<coordinates[1].x)e.x=bounding.width;return[L1(coordinates[0],e)]},
       performEventPressedMove:sameY,performEventMoveForDrawing:({currentStep,points,performPoint})=>{if(currentStep===2&&points[0])performPoint.value=points[0].value}},H));
@@ -548,7 +567,7 @@ const TOOLS=[
   {g:"shape",t:"Formas, zonas y pincel",items:[["eagBuyZone","Zona de compra (verde arriba, roja abajo)"],["eagSellZone","Zona de venta (roja arriba, verde abajo)"],["eagZone","Zona (se extiende a la derecha)"],["eagRect","Rectángulo"],
     ["-","Formas"],["circle","Círculo"],["ellipse","Elipse"],["triangle","Triángulo"],["parallelogram","Paralelogramo"],["curve","Curva"],["polyLine","Polilínea"],["-","A mano alzada"],["eagBrush","Pincel (dibujo libre)"],["eagHighlighter","Resaltador"]]},
   {g:"txt",t:"Texto y marcas",items:[["eagText","Texto"],["eagNote","Nota con flecha"],["priceLabel","Etiqueta de precio"],["-","Marcas"],["arrowMarkUp","Flecha hacia arriba"],["arrowMarkDown","Flecha hacia abajo"],["flagMark","Bandera"],["eagEmoji","Emoji / sticker"]]}];
-const TNAME={eagCloseTool:"Término de hora (marcar una vela)",eagPosition:"Posición (antigua)",eagBrush:"Pincel (dibujo libre)",simpleAnnotation:"Nota (antigua)",simpleTag:"Etiqueta (antigua)"};TOOLS.forEach(g=>g.items.forEach(([k,t])=>{if(k!=="-")TNAME[k]=t}));
+const TNAME={eagCloseTool:"Término de hora (marcar una vela)",eagCandleTool:"Marcar vela (verla en otras temporalidades)",eagCandleMark:"Vela marcada",eagPosition:"Posición (antigua)",eagBrush:"Pincel (dibujo libre)",simpleAnnotation:"Nota (antigua)",simpleTag:"Etiqueta (antigua)"};TOOLS.forEach(g=>g.items.forEach(([k,t])=>{if(k!=="-")TNAME[k]=t}));
 const IC={
   lines:'<path d="M4 20 20 4"/><circle cx="4" cy="20" r="1.6"/><circle cx="20" cy="4" r="1.6"/>',
   chan:'<path d="M3 15 15 3M9 21 21 9"/>',
@@ -586,7 +605,7 @@ const IC={
 
 /* íconos de cada herramienta (24×24) */
 const P=(x,y)=>`<circle cx="${x}" cy="${y}" r="1.7" fill="currentColor" stroke="none"/>`;
-const TI={eagCloseTool:'<rect x="4" y="7" width="5" height="9" rx="1"/><path d="M6.5 4v3M6.5 16v4"/><path d="M9 10h12" stroke="#ff3dbb" stroke-width="2"/><circle cx="9" cy="10" r="1.6" fill="#ff3dbb" stroke="none"/>',
+const TI={eagCandleTool:'<rect x="9" y="6" width="6" height="11" rx="1" stroke="#22d3ee"/><path d="M12 3v3M12 17v4" stroke="#22d3ee"/><path d="M4 4v16M20 4v16" stroke-dasharray="2 2"/>',eagCloseTool:'<rect x="4" y="7" width="5" height="9" rx="1"/><path d="M6.5 4v3M6.5 16v4"/><path d="M9 10h12" stroke="#ff3dbb" stroke-width="2"/><circle cx="9" cy="10" r="1.6" fill="#ff3dbb" stroke="none"/>',
   infoLine:'<path d="M4 18 15 7"/><rect x="14" y="3" width="8" height="5" rx="1"/>'+P(4,18),
   trendAngle:'<path d="M4 18 18 6M4 18h15"/><path d="M11 18a7 7 0 0 0-1.6-4.4"/>',
   crossLine:'<path d="M12 2v20M2 12h20"/>'+P(12,12),
@@ -1100,7 +1119,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     try{ov.onDrawEnd&&ov.onDrawEnd({overlay:ov})}catch(e){}drawingId=null;hideFin();syncPan();return true}
   function showFin(){hideFin();finBtn=document.createElement("button");finBtn.className="wfin";finBtn.textContent="✓ Terminar";finBtn.onclick=e=>{e.stopPropagation();finishFree()};chartEl.appendChild(finBtn)}
   function hideFin(){if(finBtn){finBtn.remove();finBtn=null}}
-  function startTool(name){hideFin();if(name==="eagCloseTool"){closeTool(!ctOn);return}if(!toolOK(name)){cancelDraw();o.onLocked&&o.onLocked("tool",TNAME[name]||name);return}if(name==="eagHighlighter"){startBrush(true);const bb=dbar.querySelector('.dt[data-k="eagHighlighter"]');bb&&bb.classList.add("act");return}if(name==="eagBrush"){startBrush();const bb=dbar.querySelector('.dt[data-k="eagBrush"]');bb&&bb.classList.add("act");return}cancelDraw();
+  function startTool(name){hideFin();if(name==="eagCloseTool"){closeTool(!(ctOn&&ctMode==="close"),"close");return}if(name==="eagCandleTool"){closeTool(!(ctOn&&ctMode==="mark"),"mark");return}if(!toolOK(name)){cancelDraw();o.onLocked&&o.onLocked("tool",TNAME[name]||name);return}if(name==="eagHighlighter"){startBrush(true);const bb=dbar.querySelector('.dt[data-k="eagHighlighter"]');bb&&bb.classList.add("act");return}if(name==="eagBrush"){startBrush();const bb=dbar.querySelector('.dt[data-k="eagBrush"]');bb&&bb.classList.add("act");return}cancelDraw();
     const ts=(o.getToolStyle&&o.getToolStyle(name))||{};
     const ex=Object.assign(name==="eagText"?{text:"Texto"}:name==="eagNote"?{text:"Nota"}:name==="eagEmoji"?{text:"🚀",size:28}:{},ts.ex||{});
     const id=makeOverlay({name,extendData:Object.keys(ex).length?ex:undefined,styles:ts.styles||undefined},true);if(!id)return;drawingId=id;syncPan();
@@ -1139,7 +1158,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
       onRemoved:e=>{SELBOX.delete(e.overlay.id);if(bulk)return false;ovs.delete(e.overlay.id);if(selId===e.overlay.id){selId=null;hideStyleBar()}persist();return false},
       onDoubleClick:e=>{if(e.overlay.id!==drawingId)openCtx(e.overlay.id,e,true);return false},
       onRightClick:e=>{ovCtxAt=Date.now();try{if(e.overlay.id===drawingId){if(!finishFree())cancelDraw();return true}panelPos=null;closeMenu();openCtx(e.overlay.id,e,true,"estilo")}catch(x){}return true}});
-    if(id){OVSYM.set(id,sym&&sym.ticker);if(def.name==="eagClose")OVW.set(id,{last:lastPx,list:()=>chart.getDataList()});ovs.set(id,{name:def.name,styles:def.styles||null,extendData:def.extendData||null,lock:!!def.lock,points:def.points||null,tfv:def.tfv&&def.tfv.length?def.tfv.slice():null,ctf:def.ctf||null,hid:!!def.hid,at:def.at||(drawing===false?0:Date.now())});if(!drawing)ovs.get(id).done=true}
+    if(id){OVSYM.set(id,sym&&sym.ticker);if(def.name==="eagClose"||def.name==="eagCandleMark")OVW.set(id,{last:lastPx,list:()=>chart.getDataList(),ms:()=>msOf(per)});ovs.set(id,{name:def.name,styles:def.styles||null,extendData:def.extendData||null,lock:!!def.lock,points:def.points||null,tfv:def.tfv&&def.tfv.length?def.tfv.slice():null,ctf:def.ctf||null,hid:!!def.hid,at:def.at||(drawing===false?0:Date.now())});if(!drawing)ovs.get(id).done=true}
     return id}
   /* ---------- capas de solo lectura (Modo Clase y Zonas del profe): no se guardan ni se pueden mover ---------- */
   let guest={},guestIds=[];const guestG={};
@@ -1593,27 +1612,32 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
      Al tocarla (o soltar el dedo) queda una línea fucsia justo en el precio donde cerró su cuerpo. */
   function lastPx(){try{const L=chart.getDataList(),k=L[L.length-1];if(!k)return null;const st=chart.getStyles().candle.priceMark.last;return{v:k.close,col:k.close>=k.open?st.upColor:st.downColor}}catch(e){return null}}
     let ctOn=false,dimC=false,CT=null;const CLC="#ff3dbb";
-  function closeTool(on){on=!!on;if(on===ctOn)return;ctOn=on;
+  let ctMode="close";
+  function closeTool(on,mode){on=!!on;if(on&&ctOn&&mode&&mode!==ctMode){closeTool(false)}if(on===ctOn)return;ctOn=on;if(on)ctMode=mode||"close";const MARK=ctMode==="mark";
     if(!on){const t=CT;CT=null;if(t){chartEl.removeEventListener("pointermove",t.mv,true);chartEl.removeEventListener("pointerdown",t.dn,true);chartEl.removeEventListener("pointerup",t.up,true);chartEl.removeEventListener("click",t.ck,true);chartEl.removeEventListener("contextmenu",t.cx,true);document.removeEventListener("keydown",t.esc);
         t.ly.remove();if(t.hi)try{chart.removeOverlay({id:t.hi})}catch(e){}t.hid.forEach(id=>{const v=ovs.get(id);if(v)try{chart.overrideOverlay({id,visible:!hidden&&tfOk(v)})}catch(e){}})}
       dimC=false;root.classList.remove("w-ct");try{applyStyles()}catch(e){}paintDbar();o.onCloseTool&&o.onCloseTool(false);return}
     cancelDraw();stopBrush();if(zoomOn)zoomTool(false);closeMenu&&closeMenu();
     const ly=document.createElement("div");ly.className="wctl";const mk=window.EAGCierre?window.EAGCierre.maskFor(sym.ticker):null;
-    ly.innerHTML=`<span class="wzh">${matchMedia("(pointer:coarse)").matches?"Desliza el dedo hasta la vela y suelta":"Toca la vela para marcar dónde cerró su cuerpo"}${mk?` · borra ${mk==="up"?"por encima":"por debajo"}`:""}<button data-ctc title="Opciones de Término de hora">⚙ Opciones</button><button data-ctx title="Salir (Esc)">✕</button></span>`;chartEl.appendChild(ly);
+    ly.innerHTML=MARK?`<span class="wzh">${matchMedia("(pointer:coarse)").matches?"Desliza el dedo hasta la vela y suelta":"Toca la vela que quieres seguir en otras temporalidades"}<button data-ctx title="Salir (Esc)">✕</button></span>`:`<span class="wzh">${matchMedia("(pointer:coarse)").matches?"Desliza el dedo hasta la vela y suelta":"Toca la vela para marcar dónde cerró su cuerpo"}${mk?` · borra ${mk==="up"?"por encima":"por debajo"}`:""}<button data-ctc title="Opciones de Término de hora">⚙ Opciones</button><button data-ctx title="Salir (Esc)">✕</button></span>`;chartEl.appendChild(ly);
     const hid=[];ovs.forEach((v,id)=>{hid.push(id);try{chart.overrideOverlay({id,visible:false})}catch(e){}});
     dimC=true;root.classList.add("w-ct");try{applyStyles()}catch(e){}
     CT={ly,hid,hi:null,k:null,down:null};
     const pick=e=>{const r=chartEl.getBoundingClientRect();try{const q=chart.convertFromPixel([{x:e.clientX-r.left,y:e.clientY-r.top}],{paneId:"candle_pane"});const P=Array.isArray(q)?q[0]:q;const L=chart.getDataList();const k=L[Math.max(0,Math.min(L.length-1,P.dataIndex))];return k||null}catch(x){return null}};
-    const show=k=>{if(!CT||!k)return;if(CT.k&&CT.k.timestamp===k.timestamp)return;CT.k=k;const def={points:[{timestamp:k.timestamp,value:k.close}],extendData:{k:[k.open,k.high,k.low,k.close],tc:k.timestamp+msOf(per)}};
+    const show=k=>{if(!CT||!k)return;if(CT.k&&CT.k.timestamp===k.timestamp)return;CT.k=k;const def={points:[{timestamp:k.timestamp,value:k.close}],extendData:{k:[k.open,k.high,k.low,k.close],tc:k.timestamp+msOf(per),mark:MARK,tf:per.text}};
       if(CT.hi)chart.overrideOverlay(Object.assign({id:CT.hi},def));else CT.hi=chart.createOverlay(Object.assign({name:"eagHiC",lock:true},def))};
     const inPlot=e=>{const r=chartEl.getBoundingClientRect();return e.clientY-r.top<chartEl.clientHeight-28&&e.clientX-r.left<chartEl.clientWidth-(typeof axW==="number"?axW:60)};
     const onPill=e=>e.target&&e.target.closest&&e.target.closest(".wctl .wzh");
-    ly.querySelector("[data-ctc]").onclick=e=>{e.stopPropagation();closeTool(false);window.EAGCierre&&window.EAGCierre.open()};
+    if(MARK)ly.classList.add("mark");
+    ly.querySelector("[data-ctc]")&&(ly.querySelector("[data-ctc]").onclick=e=>{e.stopPropagation();closeTool(false);window.EAGCierre&&window.EAGCierre.open()});
     ly.querySelector("[data-ctx]").onclick=e=>{e.stopPropagation();closeTool(false)};
     CT.esc=e=>{if(e.key==="Escape")closeTool(false)};document.addEventListener("keydown",CT.esc);
     CT.mv=e=>{if(onPill(e))return;if(!inPlot(e)&&!CT.down)return;show(pick(e));if(CT.down){e.stopPropagation();e.preventDefault()}};
     CT.dn=e=>{if(onPill(e)||!inPlot(e))return;if(e.button!==0&&e.pointerType==="mouse"){closeTool(false);return}e.stopPropagation();e.preventDefault();CT.down={x:e.clientX,y:e.clientY};show(pick(e))};
     CT.up=e=>{if(!CT||!CT.down)return;e.stopPropagation();e.preventDefault();CT.down=null;const k=pick(e)||CT.k;if(!k)return;const C=window.EAGCierre?window.EAGCierre.cfg():{};
+      if(MARK){const t1=k.timestamp+msOf(per);importDrawings([{name:"eagCandleMark",points:[{timestamp:k.timestamp,value:k.high}],extendData:{t0:k.timestamp,t1,o:k.open,h:k.high,l:k.low,c:k.close,tf:per.text,color:"#22d3ee"}}]);
+        const hm=t=>new Intl.DateTimeFormat("es-CO",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:EAG_TZ||undefined}).format(new Date(t));
+        o.onToast&&o.onToast(`🔷 Vela de ${per.text} marcada (${hm(k.timestamp)} – ${hm(t1)}). Cambia de temporalidad y verás dónde empieza y dónde termina.`);closeTool(false);return}
       importDrawings([{name:"eagClose",points:[{timestamp:k.timestamp,value:k.close}],styles:{line:{color:C.color||CLC}},extendData:{tc:k.timestamp+msOf(per),mask:window.EAGCierre?window.EAGCierre.maskFor(sym.ticker):null}}]);
       o.onToast&&o.onToast(`Cierre de la vela de las ${new Intl.DateTimeFormat("es-CO",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:EAG_TZ||undefined}).format(new Date(k.timestamp+msOf(per)))} marcado en ${(+k.close).toLocaleString("en-US",{maximumFractionDigits:5})}.`);
       closeTool(false)};
@@ -1880,7 +1904,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   ind.main.forEach(n=>addInd(n,"main",true));const subs=Object.keys(ind.sub);ind.sub={};subs.forEach(n=>addInd(n,"sub",true));
   loadData();
 
-  return{setDbMin:on=>setDbMin(on,false),rawData:()=>RAW.slice(),closeTool:on=>on===undefined?ctOn:closeTool(on),
+  return{markTool:on=>on===undefined?(ctOn&&ctMode==="mark"):closeTool(on,"mark"),setDbMin:on=>setDbMin(on,false),rawData:()=>RAW.slice(),closeTool:on=>on===undefined?(ctOn&&ctMode==="close"):closeTool(on,"close"),
     pickArea:(cb,noZoom)=>zoomTool(true,cb,noZoom),picking:()=>!!(zoomOn&&pickCb),cancelPick:()=>zoomTool(false),
     /* muestra exactamente ese tramo de tiempo (si es más viejo que lo cargado, trae el historial) */
     fitRange:async(t0,t1)=>{try{let L=chart.getDataList();if(!L.length||t0<L[0].timestamp)await loadData(t0);await new Promise(r=>setTimeout(r,90));L=chart.getDataList();
