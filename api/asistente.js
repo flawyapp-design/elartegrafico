@@ -24,6 +24,10 @@ const TOOLS = [
     input_schema: { type: "object", properties: { clave: { type: "string" }, precio: { type: "number" }, precio2: { type: "number" }, velas_atras: { type: "number" }, texto: { type: "string" } }, required: ["clave", "precio"] } },
   { name: "usar_herramienta", description: "Selecciona una herramienta de dibujo para que el usuario la dibuje él mismo con el mouse (cuando no dice precios o pide 'ponme la herramienta de...').",
     input_schema: { type: "object", properties: { clave: { type: "string" } }, required: ["clave"] } },
+  { name: "aprender_alias", description: "Guarda una forma corta o apodo que usa el usuario para un mercado (o temporalidad), para entenderlo siempre. Úsalo cuando él te enseñe uno ('cuando diga X es Y') o cuando entiendas uno nuevo y él lo confirme o no te corrija.",
+    input_schema: { type: "object", properties: { dice: { type: "string", description: "lo que dice el usuario, en minúsculas (ej. 'c6')" }, significa: { type: "string", description: "ticker exacto o temporalidad (ej. CRASH600, 5m)" } }, required: ["dice", "significa"] } },
+  { name: "olvidar_alias", description: "Borra un alias aprendido cuando el usuario dice que está mal o que lo olvides.",
+    input_schema: { type: "object", properties: { dice: { type: "string" } }, required: ["dice"] } },
   { name: "alerta_precio", description: "Abre el formulario de alerta de precio ya lleno para que el usuario la confirme.",
     input_schema: { type: "object", properties: { precio: { type: "number" } }, required: ["precio"] } },
   { name: "funcion", description: "Abre, activa o apaga una función de EAG Charts.",
@@ -40,6 +44,7 @@ Cuando te pida hacer algo en el gráfico, usa las herramientas (puedes usar vari
 Precios: usa los números del contexto; "quince mil seiscientos" = 15600. Si dice "aquí" o "el precio actual", usa el último precio del contexto.
 Conoces TODAS las herramientas de dibujo de EAG Charts: su lista (clave = nombre) viene en el estado del gráfico. "Nuestra zona de compra" es eagBuyZone y "zona de venta" es eagSellZone. Si pide una herramienta con precios, usa "dibujar"; si no da precios, usa "usar_herramienta" para que él la dibuje.
 Funciones propias de EAG Charts (herramienta "funcion"): Modo espejo, Término de hora, Marcar vela, Aviso de gap, Ver solo dibujos, Modo Clase, Láser, Replay, Journal, Marcador, Aviso de swap.
+Formas cortas que usa Nicolás (entiéndelas siempre): B o b = Boom y C o c = Crash seguidos del número: "b1000", "b1k", "boom mil" = BOOM1000; "c6", "c600" = CRASH600; "c5" = CRASH500; "b3", "b300" = BOOM300N; "c3" = CRASH300N (los de 300 terminan en N); "b9" = BOOM900. "v75" = Volatility 75 (R_75), "v75 1s" = Volatility 75 (1s) (1HZ75V). Temporalidades: "m1/m5/m15/m30" = 1m/5m/15m/30m, "h1/h4" = 1H/4H, "diario" = 1D. Si entiendes una forma corta nueva, usa la herramienta aprender_alias para recordarla. Revisa también los "Alias aprendidos" del estado del gráfico.
 Para mercados usa solo tickers de la lista del contexto (Boom 1000 = BOOM1000, Crash 500 = CRASH500, Volatility 75 = R_75, etc.).
 Si te pide análisis, describe lo que muestran las velas y sus dibujos (tendencia, zonas tocadas, gaps), sin prometer resultados ni decirle que entre o salga de una operación: la decisión es suya.`;
 

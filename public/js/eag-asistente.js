@@ -7,7 +7,7 @@
 "use strict";
 let X=null,pan=null,btn=null,rec=null,listening=false,wake=null,hist=[],busy=false;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const cfg=()=>{const S=X.SAVE;if(!S.arte||typeof S.arte!=="object")S.arte={};const d={voz:true,oye:false,min:false,x:null,y:null,rate:1.05};for(const k in d)if(S.arte[k]===undefined)S.arte[k]=d[k];return S.arte};
+const cfg=()=>{const S=X.SAVE;if(!S.arte||typeof S.arte!=="object")S.arte={};const d={voz:true,oye:false,min:false,x:null,y:null,rate:1.05,alias:{}};for(const k in d)if(S.arte[k]===undefined)S.arte[k]=d[k];return S.arte};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* ---------- voz que responde ---------- */
@@ -37,6 +37,7 @@ function context(deep){const P=X.active(),k=P&&P.kc;if(!k)return"";let s="";try{
   const D=(k.drawings()||[]).slice(-25);if(D.length)s+="Dibujos del usuario: "+D.map(d=>d.name.replace(/^eag/,"")+"@"+(d.points||[]).slice(0,2).map(q=>f(q.value)).join("–")).join("; ")+"\n";
   try{const G=window.EAGGaps&&window.EAGGaps._last()[sy.ticker];if(G&&G.length)s+="Gaps pendientes: "+G.slice(0,10).map(g=>`${g.tf} ${f(g.lo)}–${f(g.hi)}`).join("; ")+"\n"}catch(e){}
   s+=`Espejo ${window.__eagMirror&&window.__eagMirror.state()?"abierto":"cerrado"}.\n`}catch(e){}
+  try{const A=cfg().alias||{};const k2=Object.keys(A);if(k2.length)s+="Alias aprendidos (dice → significa): "+k2.map(x=>x+" → "+A[x]).join("; ")+"\n"}catch(e){}
   try{s+="Herramientas de dibujo de EAG Charts (clave = nombre): "+window.EAGTools.list().map(t=>t[0]+"="+t[1]).join("; ")+"\n"}catch(e){}
   s+="Mercados disponibles (ticker = nombre): "+X.markets().slice(0,160).map(m=>m.t+"="+m.n).join(", ");return s}
 
@@ -63,6 +64,8 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
     const pts=p2==null||!isFinite(p2)?[{timestamp:t0,value:p1},{timestamp:t1,value:p1}]:[{timestamp:t0,value:Math.max(p1,p2)},{timestamp:t1,value:Math.min(p1,p2)}];
     if(/^(horizontalStraightLine|horizontalRayLine|priceLine|eagClose)$/.test(a.clave))pts.length=1;
     k.importDrawings([{name:a.clave,points:pts,extendData:a.texto?{text:a.texto}:undefined}]);return`${t[1]} dibujada${p2!=null?` entre ${Math.min(p1,p2)} y ${Math.max(p1,p2)}`:` en ${p1}`}.`}
+  case"aprender_alias":{const d=String(a.dice||"").toLowerCase().trim(),m=String(a.significa||"").trim();if(!d||!m)return"Faltan datos.";const C=cfg();C.alias[d]=m;X.save();return`Aprendido: "${d}" es ${m}.`}
+  case"olvidar_alias":{const C=cfg(),d=String(a.dice||"").toLowerCase().trim();if(!(d in C.alias))return"Ese alias no estaba guardado.";delete C.alias[d];X.save();return`Olvidé "${d}".`}
   case"alerta_precio":{X.alert(+a.precio);return`Abrí la alerta en ${a.precio} para que la confirmes.`}
   case"funcion":{const f=FEAT[a.nombre];if(!f)return"Función desconocida.";f(a.accion);return`${a.nombre.replace(/_/g," ")} ${a.accion||"abierto"}.`}
   case"mover_grafico":{if(!a.a||a.a==="ahora"){k.chart.scrollToRealTime(300);return"Al presente."}const t=Date.parse(a.a);if(!isFinite(t))return"Fecha no válida.";k.chart.scrollToTimestamp(t,300);return"Gráfico movido."}
