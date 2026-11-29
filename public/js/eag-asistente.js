@@ -144,6 +144,7 @@ function context(deep){const P=X.active(),k=P&&P.kc;if(!k)return"";let s="";try{
   if(cfg().voz)s+="Tu respuesta se lee en voz alta: como Alexa, contesta en 1 o 2 frases cortas, directo al grano; si él pide detalle, ahí sí te extiendes.\n";
   if(convo)s+="Modo conversación activo: él te habla por voz de corrido; responde corto, natural y hablado (sin listas ni símbolos).\n";
   try{const C=cfg();s+=`Tu voz: volumen ${Math.round((C.vol!=null?C.vol:1)*100)}%, velocidad ${(C.rate||1.05).toFixed(2)}${C.voz?"":", en silencio"}.\n`}catch(e){}
+  try{const W=window.EAGSpikes&&window.EAGSpikes.state();if(W)s+=`Vigilante de spikes: ${W.on?"encendido":"apagado"}; mercados: ${W.syms.length?W.syms.join(", "):"ninguno (aunque esté encendido no vigila nada)"}.\n`}catch(e){}
   try{const N=cfg().notas||[];if(N.length)s+="Cosas que él te pidió recordar (síguelas SIEMPRE; número: nota):\n"+N.map((n,i)=>`${i+1}: ${n}`).join("\n")+"\n"}catch(e){}
   try{const A=cfg().alias||{};const k2=Object.keys(A);if(k2.length)s+="Alias aprendidos (dice → significa): "+k2.map(x=>x+" → "+A[x]).join("; ")+"\n"}catch(e){}
   try{const A=X.settings();if(A.length)s+="Ajustes de Configuración (id = nombre [estado]): "+A.map(x=>`${x.id} = ${x.label} [${x.on?"encendido":"apagado"}]`).join("; ")+"\n"}catch(e){}
@@ -175,6 +176,11 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
     if(/^(horizontalStraightLine|horizontalRayLine|priceLine|eagClose)$/.test(a.clave))pts.length=1;
     k.importDrawings([{name:a.clave,points:pts,extendData:a.texto?{text:a.texto}:undefined}]);return`${t[1]} dibujada${p2!=null?` entre ${Math.min(p1,p2)} y ${Math.max(p1,p2)}`:` en ${p1}`}.`}
   case"aprender_alias":{const d=String(a.dice||"").toLowerCase().trim(),m=String(a.significa||"").trim();if(!d||!m)return"Faltan datos.";const C=cfg();C.alias[d]=m;X.save();return`Aprendido: "${d}" es ${m}.`}
+  case"vigilar_spikes":{const W=window.EAGSpikes;if(!W)return"El vigilante de spikes no está disponible.";const M=X.markets().map(m=>m.t);
+    const fix=L=>(L||[]).map(t=>String(t).trim().toUpperCase()).filter(t=>M.includes(t));const bad=[].concat(a.agregar||[],a.solo||[]).filter(t=>!M.includes(String(t).trim().toUpperCase())||!W.ok(String(t).trim().toUpperCase()));
+    let cur=null;if(a.mercado_abierto){try{cur=X.active().kc.getSymbol().ticker}catch(e){}}
+    const st=W.set({agregar:fix(a.agregar).concat(cur&&W.ok(cur)?[cur]:[]),quitar:fix(a.quitar),solo:a.solo?fix(a.solo):undefined,on:a.encender!=null?a.encender:(a.agregar||a.solo||a.mercado_abierto?true:undefined),show:a.mostrar_grafico,min:a.minimo});
+    return`Vigilante de spikes ${st.on?"ENCENDIDO":"apagado"}; mercados vigilados: ${st.syms.length?st.syms.map(W.nm).join(", "):"NINGUNO (no sonará nada hasta marcar alguno)"}.`+(bad.length?` No pude agregar: ${bad.join(", ")} (solo Boom y Crash).`:"")}
   case"recordar":{const t=String(a.nota||"").trim().slice(0,300);if(!t)return"Falta la nota.";const C=cfg();if(!Array.isArray(C.notas))C.notas=[];if(C.notas.length>=60)return"Ya tengo 60 notas: pídeme olvidar alguna primero.";C.notas.push(t);X.save();return`Guardado en mi memoria (nota ${C.notas.length}).`}
   case"olvidar_nota":{const C=cfg(),i=Math.round(+a.numero)-1;if(!Array.isArray(C.notas)||!C.notas[i])return"No tengo esa nota.";const t=C.notas.splice(i,1)[0];X.save();return`Olvidé: "${t}".`}
   case"cambiar_nota":{const C=cfg(),i=Math.round(+a.numero)-1;if(!Array.isArray(C.notas)||!C.notas[i])return"No tengo esa nota.";C.notas[i]=String(a.nota||"").trim().slice(0,300);X.save();return`Nota ${i+1} actualizada.`}

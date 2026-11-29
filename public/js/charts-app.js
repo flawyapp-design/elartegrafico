@@ -1415,6 +1415,12 @@ function start(){
     function sync(){const c=SCFG().sp,want=new Set(c.on?c.syms.filter(t=>bc(t)!=null):[]);[...S.keys()].forEach(t=>{if(!want.has(t))stopOne(t)});want.forEach(startOne);
       const b=$("#alb");if(b){b.classList.toggle("watching",want.size>0);b.title=want.size?`Alertas · vigilando spikes en ${[...want].map(nm).join(", ")}`:"Alertas de precio"}}
     return{sync,bc,nm,fire}})();
+  /* para el asistente Arte: ver y cambiar el vigilante de spikes */
+  window.EAGSpikes={state:()=>{const c=SCFG().sp;return{on:!!c.on,syms:c.syms.slice(),show:c.show!==false,min:+c.min||0,snd:c.snd}},
+    set(o){const c=SCFG().sp;o=o||{};if(Array.isArray(o.agregar))o.agregar.forEach(t=>{if(WATCH.bc(t)!=null&&!c.syms.includes(t))c.syms.push(t)});
+      if(Array.isArray(o.quitar))c.syms=c.syms.filter(t=>!o.quitar.includes(t));if(Array.isArray(o.solo))c.syms=o.solo.filter(t=>WATCH.bc(t)!=null);
+      if(o.on!=null)c.on=!!o.on;if(o.show!=null)c.show=!!o.show;if(o.min!=null)c.min=Math.max(0,+o.min||0);save();WATCH.sync();return this.state()},
+    nm:t=>WATCH.nm(t),ok:t=>WATCH.bc(t)!=null};
   setTimeout(()=>{try{WATCH.sync()}catch(e){}},1500);
   function sndBlock(){const c=SCFG(),sp=c.sp,cur=curSym(active),opts=v=>SND.NAMES.map(([k,n])=>`<option value="${k}"${k===v?" selected":""}>${n}</option>`).join("");
     const bcs=Object.keys(bySym).filter(t=>WATCH.bc(t)!=null).sort((a,b)=>bcOrder({symbol:a})-bcOrder({symbol:b}));
