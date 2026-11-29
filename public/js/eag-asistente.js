@@ -7,7 +7,7 @@
 "use strict";
 let X=null,pan=null,btn=null,rec=null,listening=false,wake=null,hist=[],busy=false,talking=false,glow=null,convo=false;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const cfg=()=>{const S=X.SAVE;if(!S.arte||typeof S.arte!=="object")S.arte={};const d={voz:true,oye:false,min:false,x:null,y:null,rate:1.05,vol:1,alias:{}};for(const k in d)if(S.arte[k]===undefined)S.arte[k]=d[k];return S.arte};
+const cfg=()=>{const S=X.SAVE;if(!S.arte||typeof S.arte!=="object")S.arte={};const d={voz:true,oye:false,min:false,x:null,y:null,rate:1.05,vol:1,alias:{},notas:[]};for(const k in d)if(S.arte[k]===undefined)S.arte[k]=d[k];return S.arte};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* ---------- voz que responde ---------- */
@@ -144,6 +144,7 @@ function context(deep){const P=X.active(),k=P&&P.kc;if(!k)return"";let s="";try{
   if(cfg().voz)s+="Tu respuesta se lee en voz alta: como Alexa, contesta en 1 o 2 frases cortas, directo al grano; si él pide detalle, ahí sí te extiendes.\n";
   if(convo)s+="Modo conversación activo: él te habla por voz de corrido; responde corto, natural y hablado (sin listas ni símbolos).\n";
   try{const C=cfg();s+=`Tu voz: volumen ${Math.round((C.vol!=null?C.vol:1)*100)}%, velocidad ${(C.rate||1.05).toFixed(2)}${C.voz?"":", en silencio"}.\n`}catch(e){}
+  try{const N=cfg().notas||[];if(N.length)s+="Cosas que él te pidió recordar (síguelas SIEMPRE; número: nota):\n"+N.map((n,i)=>`${i+1}: ${n}`).join("\n")+"\n"}catch(e){}
   try{const A=cfg().alias||{};const k2=Object.keys(A);if(k2.length)s+="Alias aprendidos (dice → significa): "+k2.map(x=>x+" → "+A[x]).join("; ")+"\n"}catch(e){}
   try{const A=X.settings();if(A.length)s+="Ajustes de Configuración (id = nombre [estado]): "+A.map(x=>`${x.id} = ${x.label} [${x.on?"encendido":"apagado"}]`).join("; ")+"\n"}catch(e){}
   try{s+="Herramientas de dibujo de EAG Charts (clave = nombre): "+window.EAGTools.list().map(t=>t[0]+"="+t[1]).join("; ")+"\n"}catch(e){}
@@ -174,6 +175,9 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
     if(/^(horizontalStraightLine|horizontalRayLine|priceLine|eagClose)$/.test(a.clave))pts.length=1;
     k.importDrawings([{name:a.clave,points:pts,extendData:a.texto?{text:a.texto}:undefined}]);return`${t[1]} dibujada${p2!=null?` entre ${Math.min(p1,p2)} y ${Math.max(p1,p2)}`:` en ${p1}`}.`}
   case"aprender_alias":{const d=String(a.dice||"").toLowerCase().trim(),m=String(a.significa||"").trim();if(!d||!m)return"Faltan datos.";const C=cfg();C.alias[d]=m;X.save();return`Aprendido: "${d}" es ${m}.`}
+  case"recordar":{const t=String(a.nota||"").trim().slice(0,300);if(!t)return"Falta la nota.";const C=cfg();if(!Array.isArray(C.notas))C.notas=[];if(C.notas.length>=60)return"Ya tengo 60 notas: pídeme olvidar alguna primero.";C.notas.push(t);X.save();return`Guardado en mi memoria (nota ${C.notas.length}).`}
+  case"olvidar_nota":{const C=cfg(),i=Math.round(+a.numero)-1;if(!Array.isArray(C.notas)||!C.notas[i])return"No tengo esa nota.";const t=C.notas.splice(i,1)[0];X.save();return`Olvidé: "${t}".`}
+  case"cambiar_nota":{const C=cfg(),i=Math.round(+a.numero)-1;if(!Array.isArray(C.notas)||!C.notas[i])return"No tengo esa nota.";C.notas[i]=String(a.nota||"").trim().slice(0,300);X.save();return`Nota ${i+1} actualizada.`}
   case"olvidar_alias":{const C=cfg(),d=String(a.dice||"").toLowerCase().trim();if(!(d in C.alias))return"Ese alias no estaba guardado.";delete C.alias[d];X.save();return`Olvidé "${d}".`}
   case"alerta_precio":{X.alert(+a.precio);return`Abrí la alerta en ${a.precio} para que la confirmes.`}
   case"funcion":{const f=FEAT[a.nombre];if(!f)return"Función desconocida.";f(a.accion);return`${a.nombre.replace(/_/g," ")} ${a.accion||"abierto"}.`}
