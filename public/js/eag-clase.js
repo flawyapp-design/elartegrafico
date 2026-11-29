@@ -62,6 +62,9 @@ function apply(){const c=cfg(),air=onAir();X.panes().forEach(p=>{let tk;try{tk=p
     if(air&&c.on&&!X.isAdmin()&&live.boards&&Array.isArray(live.boards[tk]))L.live=live.boards[tk];
     if(c.zones&&zones[tk]&&canZones()&&!(X.isAdmin()&&!c.adminZones)){const seen=new Set((L.live||[]).map(d=>JSON.stringify(d)));L.zones=(zones[tk].drawings||[]).filter(d=>!seen.has(JSON.stringify(d)))}
     const key=tk+":"+JSON.stringify(L);if(p.__gk===key)return;p.__gk=key;try{p.kc.setGuest(L)}catch(e){}});
+  /* alumno: el espejo sigue al del profe y también muestra sus dibujos */
+  try{const M=window.__eagMirror;if(M&&!X.isAdmin()){const want=air&&c.on&&live&&live.boards?live.boards.__mirror||null:null;M.remote(want);
+      const mk=M.kc();if(mk){const tk=mk.getSymbol().ticker,G={};if(air&&c.on&&live.boards&&Array.isArray(live.boards[tk]))G.live=live.boards[tk];const key="m"+tk+":"+JSON.stringify(G);if(mk.__gk!==key){mk.__gk=key;mk.setGuest(G)}}}}catch(e){}
   paintBanner()}
 function setOn(v){const c=cfg();c.on=!!v;X.save();setTimeout(viewerBeat,800);if(v){connect();if(!joined)refresh();if(onAir()&&c.follow)followProfe(true)}apply();paintBtn();paintBanner();paintPanel()}
 
@@ -112,6 +115,8 @@ function paintViewers(){const n=vList().length;const b=X.btn;if(b){let e=b.query
 /* ============ profe: transmitir ============ */
 let HOLD=null;
 function txPayload(){const boards={};let a=null;X.panes().forEach((p,i)=>{try{const s=p.kc.getSymbol();boards[s.ticker]=p.kc.drawings();if(i===X.active())a={sym:s.ticker,name:s.name||s.shortName||s.ticker,tf:p.kc.getPeriod().text}}catch(e){}});
+  /* el espejo del profe (mercado, temporalidad y zona) va dentro de boards, así no hace falta otra columna */
+  try{const m=window.__eagMirror&&window.__eagMirror.share();if(m){boards.__mirror=m;const k=window.__eagMirror.kc();if(k){const tk=k.getSymbol().ticker;if(!boards[tk])boards[tk]=k.drawings()}}}catch(e){}
   if(HOLD)a=HOLD;a=a||{};return{on_air:true,sym:a.sym||null,sym_name:a.name||null,tf:a.tf||null,boards}}
 function txKick(now){if(!txOn)return;clearTimeout(txT);txT=setTimeout(txSend,now?0:300)}
 async function txSend(force){if(!txOn)return;const pl=txPayload(),j=JSON.stringify(pl);if(!force&&j===lastTx)return;
@@ -139,7 +144,7 @@ async function unpublish(tk){try{await X.API.zoneDel(tk);delete zones[tk];X.toas
 /* ============ panel ============ */
 let panel=null;
 function open(anchor){if(panel){close();return}panel=document.createElement("div");panel.className="clpan";document.body.appendChild(panel);
-  const r=anchor.getBoundingClientRect();panel.style.top=Math.round(r.bottom+6)+"px";panel.style.right=Math.max(8,Math.round(innerWidth-r.right))+"px";
+  let r=anchor.getBoundingClientRect();if(!r.width){const ex=document.getElementById("exb");if(ex&&ex.offsetParent)r=ex.getBoundingClientRect();else r={bottom:52,right:innerWidth-60}}panel.style.top=Math.round(r.bottom+6)+"px";panel.style.right=Math.max(8,Math.round(innerWidth-r.right))+"px";
   setTimeout(()=>addEventListener("pointerdown",outside,true),0);paintPanel();if(!joined)refresh()}
 function outside(e){if(panel&&!panel.contains(e.target)&&!(X.btn&&X.btn.contains(e.target)))close()}
 function close(){if(panel){panel.remove();panel=null}removeEventListener("pointerdown",outside,true)}
