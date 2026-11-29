@@ -840,6 +840,9 @@ function start(){
     try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange();const a=L[Math.max(0,Math.floor(r.realFrom))],b=L[Math.min(L.length-1,Math.ceil(r.realTo)-1)];
       const f=t=>new Date(t).toLocaleDateString("es-CO",{day:"numeric",month:"short"})+(/[mH]$/.test(pt)?" "+new Date(t).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):"");
       const sp=MIR.w.querySelector("[data-rng]");if(sp&&a&&b&&MIR.rk!==a.timestamp+"|"+b.timestamp+pt&&(MIR.rk=a.timestamp+"|"+b.timestamp+pt))sp.textContent=`Pasado · ${f(a.timestamp)} – ${f(b.timestamp)}${MIR.ownTf?" · "+pt:""}`}catch(e){}
+    /* precio actual del mercado (del gráfico grande) como línea en el espejo, aunque el espejo esté en el pasado */
+    try{const ML=M.kc.chart.getDataList(),lk=ML[ML.length-1];if(lk&&MIR.pxv!==lk.close){MIR.pxv=lk.close;const up=lk.close>=lk.open;const col=up?"#089981":"#f23645";
+        MIR.kc.setGuest({p:[{name:"horizontalStraightLine",points:[{timestamp:lk.timestamp,value:lk.close}],styles:{line:{color:col,size:1,style:"dashed",dashedValue:[4,4]}},extendData:{lbl:{t:"Precio actual",c:col,s:10}},lock:true}]},"mirP")}}catch(e){}
     mirGhost(false)}
   /* Modo Clase: lo que el profe tiene en el espejo (mercado, temporalidad y zona) viaja a los alumnos */
   function mirShare(){if(!MIR)return null;try{return{sym:MIR.kc.getSymbol().ticker,tf:MIR.kc.getPeriod().text,zone:MIR.zone?{t0:MIR.zone.t0,t1:MIR.zone.t1,hi:MIR.zone.hi,lo:MIR.zone.lo}:null,ghost:!!MIR.ghost}}catch(e){return null}}
