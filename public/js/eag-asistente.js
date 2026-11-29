@@ -176,6 +176,17 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
     if(/^(horizontalStraightLine|horizontalRayLine|priceLine|eagClose)$/.test(a.clave))pts.length=1;
     k.importDrawings([{name:a.clave,points:pts,extendData:a.texto?{text:a.texto}:undefined}]);return`${t[1]} dibujada${p2!=null?` entre ${Math.min(p1,p2)} y ${Math.max(p1,p2)}`:` en ${p1}`}.`}
   case"aprender_alias":{const d=String(a.dice||"").toLowerCase().trim(),m=String(a.significa||"").trim();if(!d||!m)return"Faltan datos.";const C=cfg();C.alias[d]=m;X.save();return`Aprendido: "${d}" es ${m}.`}
+  case"tendencia_emas":{await ready(k);const L=k.chart.getDataList();if(L.length<30)return"Sin velas suficientes.";const P=(Array.isArray(a.periodos)&&a.periodos.length?a.periodos:[20,50,200]).map(n=>Math.round(+n)).filter(n=>n>1&&n<=500).slice(0,5);
+    const pr=(k.getSymbol()||{}).pricePrecision||3,F=v=>(+v).toFixed(pr),C=L.map(c=>c.close),last=C.length-1,px=C[last];
+    const ema=n=>{if(C.length<n)return null;const kk=2/(n+1),out=new Array(C.length).fill(null);let e=C.slice(0,n).reduce((x,y)=>x+y,0)/n;out[n-1]=e;for(let i=n;i<C.length;i++){e=C[i]*kk+e*(1-kk);out[i]=e}return out};
+    const E=P.map(n=>({n,v:ema(n)}));const lines=[];
+    E.forEach(({n,v})=>{if(!v){lines.push(`EMA ${n}: faltan velas (hay ${C.length})`);return}const now=v[last],b10=v[Math.max(n-1,last-10)],sl=now-b10;
+      lines.push(`EMA ${n}: ${F(now)} · precio ${px>now?"ENCIMA":"DEBAJO"} (${px>now?"+":""}${F(px-now)}) · pendiente 10 velas ${sl>0?"sube":"baja"} ${F(Math.abs(sl))}`)});
+    const ok=E.filter(e=>e.v);if(ok.length>=2){const vals=ok.map(e=>e.v[last]);const up=vals.every((x,i)=>i===0||vals[i-1]>x),dn=vals.every((x,i)=>i===0||vals[i-1]<x);
+      lines.push(`Orden: ${up?"ALINEADAS ALCISTA (rápida arriba de la lenta)":dn?"ALINEADAS BAJISTA (rápida debajo de la lenta)":"mezcladas (sin tendencia clara)"}`);
+      const f=ok[0].v,sl=ok[1].v;for(let i=last;i>Math.max(ok[1].n,last-60);i--){if(f[i-1]!=null&&sl[i-1]!=null&&(f[i]-sl[i])*(f[i-1]-sl[i-1])<0){lines.push(`Último cruce EMA ${ok[0].n}/${ok[1].n}: hace ${last-i} velas, ${f[i]>sl[i]?"alcista (dorado)":"bajista (de la muerte)"}`);break}}}
+    if(a.mostrar!==false&&k.showEma)k.showEma(P);
+    return`${k.getSymbol().name||k.getSymbol().ticker} ${k.getPeriod().text}, precio ${F(px)} (${C.length} velas):\n`+lines.join("\n")+(a.mostrar!==false?"\nPuse las EMAs en el gráfico.":"")}
   case"marcar_fractales":{await ready(k);const L=k.chart.getDataList();if(L.length<7)return"Sin velas suficientes.";const ms=msK(L),n=Math.max(1,Math.min(5,Math.round(+a.lados||2)));
     let from=0;if(a.velas>0)from=Math.max(0,L.length-Math.round(+a.velas));else{const h=+a.horas>0?+a.horas:3;const t0=L[L.length-1].timestamp-h*3600e3;while(from<L.length&&L[from].timestamp<t0)from++}
     const tipo=a.tipo||"ambos",pr=(k.getSymbol()||{}).pricePrecision||3,F=v=>(+v).toFixed(pr);

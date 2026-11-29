@@ -1981,6 +1981,8 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
       if(ch.color||ch.size){const st={};if(ch.color)st.color=ch.color;if(ch.size)st.size=+ch.size;setStyle(id,st)}
       if(ch.lock!=null){v.lock=!!ch.lock;try{chart.overrideOverlay({id,lock:v.lock})}catch(e){}}
       persist();return true},
+    /* pone la EMA en el gráfico con estos periodos (o actualiza los que tenga) */
+    showEma(arr){try{const ps=(arr||[]).map(Number).filter(n=>n>0).slice(0,5);if(!ps.length)return false;if(ind.main.includes("EMA"))setParams("EMA","main",ps);else{ind.params.EMA=ps;addInd("EMA","main")}return true}catch(e){return false}},
     removeOvId(id){if(!ovs.has(id))return false;removeOv(id);return true},
     setGuest,importDrawings,refreshAuto(){azKey=null;refreshAuto()},_autoN:()=>(guest.auto||[]).length+"/"+guestIds.length,
     repaint(){applyStyles()}}
