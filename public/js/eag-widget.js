@@ -96,7 +96,10 @@ function registerAll(){
         if((e.mask==="up"||e.mask==="down")&&W&&xAxis&&yAxis){try{const L=W.list(),lv=overlay.points[0].value,t0=overlay.points[0].timestamp;
             let hi=L.length-1,lo=0;while(lo<hi){const m=(lo+hi+1)>>1;if(L[m].timestamp<=t0)lo=m;else hi=m-1}const end=lo;
             const first=Math.max(0,Math.floor(xAxis.convertFromPixel(0))-1),hb=Math.max(1.5,((barSpace&&barSpace.halfGapBar)||2)+1.5);
-            for(let i=first;i<end;i++){const k=L[i];if(!k)continue;if(e.mask==="up"?k.high>=lv:k.low<=lv){const x=xAxis.convertToPixel(i),y1=yAxis.convertToPixel(k.high),y2=yAxis.convertToPixel(k.low);
+            /* opción "dejar terminar el fractal": alrededor de cada vela habilitada se dejan ver N velas a cada lado, aunque hayan tocado el cierre */
+            const FR=Math.max(0,Math.min(5,+(e.fr!=null?e.fr:(window.EAGCierre&&window.EAGCierre.cfg().fr))||0)),s0=Math.max(0,first-FR),hit=i=>e.mask==="up"?L[i].high>=lv:L[i].low<=lv;
+            const keep=new Uint8Array(Math.max(0,end-s0));if(FR)for(let i=s0;i<end;i++){if(L[i]&&!hit(i))for(let j=Math.max(s0,i-FR);j<=Math.min(end-1,i+FR);j++)keep[j-s0]=1}
+            for(let i=first;i<end;i++){const k=L[i];if(!k)continue;if(hit(i)&&!keep[i-s0]){const x=xAxis.convertToPixel(i),y1=yAxis.convertToPixel(k.high),y2=yAxis.convertToPixel(k.low);
               M.push({type:"rect",ignoreEvent:true,attrs:{x:x-hb,y:Math.min(y1,y2)-2,width:hb*2,height:Math.abs(y2-y1)+4},styles:{style:"fill",color:BGC}})}}
             const lp=W.last();if(lp&&M.length){const py=yAxis.convertToPixel(lp.v);if(isFinite(py))M.push({type:"line",ignoreEvent:true,attrs:{coordinates:[{x:0,y:py},{x:c.x,y:py}]},styles:{color:lp.col,size:1,style:"dashed",dashedValue:[4,4]}})}}catch(x){}}
         return M.concat([{type:"line",attrs:{coordinates:[{x:0,y:c.y},c]},styles:{color:col,size:1.6}},

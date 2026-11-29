@@ -9,7 +9,7 @@ let X=null,pan=null,T=0;
 const DKEY="eag_draw_v1";
 const EV={"15m":900,"30m":1800,"1H":3600,"4H":14400,"1D":86400};
 const COLS=["#ff3dbb","#00d4ff","#ffb020","#a66bff","#ffffff"];
-const DEF={mask:"auto",auto:false,every:"1H",where:"fav",keep:1,color:"#ff3dbb",notify:true,last:0,min:false,x:null,y:null};
+const DEF={mask:"auto",fr:0,auto:false,every:"1H",where:"fav",keep:1,color:"#ff3dbb",notify:true,last:0,min:false,x:null,y:null};
 function cfg(){if(!X)return Object.assign({},DEF);const S=X.SAVE;if(!S.cierre||typeof S.cierre!=="object")S.cierre={};for(const k in DEF)if(S.cierre[k]===undefined)S.cierre[k]=DEF[k];return S.cierre}
 function maskFor(tk){const m=cfg().mask;if(m==="off")return null;if(m==="up"||m==="down")return m;tk=String(tk||"").toUpperCase();return /BOOM/.test(tk)?"up":/CRASH/.test(tk)?"down":null}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -46,6 +46,8 @@ function paint(){btn();if(!pan)return;const C=cfg();const g=EV[C.every]||3600,ne
       ${X.favHas?`<label class="ci-sw"><input type="checkbox" data-fav ${X.favHas()?"checked":""}><i></i><span>Botón rápido en la barra de dibujos favoritos</span></label>`:""}
       <div class="ci-l">Borrar el gráfico hacia atrás</div><p class="ci-p">Esconde las velas del otro lado del cierre para ver solo lo que quedó habilitado.</p>
       ${seg("mask",[["auto","Auto: Boom arriba · Crash abajo"],["up","Siempre arriba"],["down","Siempre abajo"],["off","No borrar"]])}
+      <div class="ci-l">Si queda una vela habilitada</div><p class="ci-p">Deja ver las velas de al lado para que el fractal termine de formarse y veas si es el inicio de un fractal, una montaña o qué.</p>
+      ${seg("fr",[["0","Cortar todo"],["2","Dejar terminar el fractal (2 velas)"],["3","3 velas"],["5","5 velas"]])}
       <div class="ci-l">Automático al terminar</div>
       <label class="ci-sw"><input type="checkbox" data-auto ${C.auto?"checked":""}><i></i><span>Marcar el cierre solo, sin tocar nada</span></label>
       ${seg("every",[["15m","15m"],["30m","30m"],["1H","1 hora"],["4H","4 horas"],["1D","1 día"]])}
@@ -59,7 +61,7 @@ function paint(){btn();if(!pan)return;const C=cfg();const g=EV[C.every]||3600,ne
       <div class="ci-foot">${C.auto?`Próxima marca: <b>${hhmm(next)}</b>`:"Activa el automático para que se marque solo"}<button data-a="now" title="Marca ya el último cierre en tus mercados">Marcar último cierre ya</button>
         <button data-a="clear" title="Borra todas las líneas automáticas de tus mercados">Borrar automáticas</button></div>
     </div>`;
-  pan.querySelectorAll(".ci-seg").forEach(sg=>sg.querySelectorAll("button").forEach(b=>b.onclick=()=>{const k=sg.dataset.k;let v=b.dataset.v;if(k==="keep")v=+v;C[k]=v;if(k==="every")C.last=0;X.save();paint();tick()}));
+  pan.querySelectorAll(".ci-seg").forEach(sg=>sg.querySelectorAll("button").forEach(b=>b.onclick=()=>{const k=sg.dataset.k;let v=b.dataset.v;if(k==="keep"||k==="fr")v=+v;C[k]=v;if(k==="every")C.last=0;X.save();paint();tick();if(k==="fr")try{(X.panes?X.panes():[]).forEach(p=>{try{const c=p.kc.chart;c.scrollByDistance(1);c.scrollByDistance(-1)}catch(e){}})}catch(e){}}));
   pan.querySelector("[data-auto]").onchange=e=>{C.auto=e.target.checked;C.last=0;X.save();tick();paint();X.toast(C.auto?`⏱ Automático activo: al terminar cada ${C.every==="1D"?"día":C.every} se marca el cierre en ${C.where==="fav"?"tus favoritos":"los gráficos abiertos"}.`:"Automático apagado.")};
   const fv=pan.querySelector("[data-fav]");fv&&(fv.onchange=()=>{X.favToggle();X.toast(X.favHas()?"⏱ Término de hora quedó en tu barra de favoritos.":"Quitado de la barra de favoritos.")});
   pan.querySelector("[data-notify]").onchange=e=>{C.notify=e.target.checked;X.save()};
