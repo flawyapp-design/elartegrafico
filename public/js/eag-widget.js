@@ -784,8 +784,12 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     let list=[];try{list=await o.datafeed.getHistoryKLineData(sym,per,from,to)}catch(e){}if(g!==gen)return;
     /* si el tramo no cupo en un pedido (p. ej. muchas velas de 1m), se completa hacia atrás */
     for(let n=0;n<5&&list&&list.length&&list[0].timestamp>from+ms;n++){let more=[];try{more=await o.datafeed.getHistoryKLineData(sym,per,from,list[0].timestamp-1)}catch(e){break}if(g!==gen)return;more=(more||[]).filter(k=>k.timestamp<list[0].timestamp);if(!more.length)break;list=more.concat(list)}
-    const seen=new Set();list=(list||[]).filter(k=>k.timestamp>=from-ms&&k.timestamp<=to&&!seen.has(k.timestamp)&&seen.add(k.timestamp)).sort((x,y)=>x.timestamp-y.timestamp);
+    /* además un pedacito del presente (las últimas velas): la zona del pasado y, a la derecha, lo que pasa ahora en vivo */
+    let now=[];if(to<Date.now()-ms*2){try{now=await o.datafeed.getHistoryKLineData(sym,per,Date.now()-ms*(RANGE.live||90),Date.now())}catch(e){}if(g!==gen)return}
+    const seen=new Set();list=(list||[]).filter(k=>k.timestamp>=from-ms&&k.timestamp<=to).concat(now||[]).filter(k=>!seen.has(k.timestamp)&&seen.add(k.timestamp)).sort((x,y)=>x.timestamp-y.timestamp);
     XF=xfNow();RAW=list.slice();chart.applyNewData(viewOf(list),false);autoScale();ready=true;applyStyles();offR=null;fixOffR(true);restoreDrawings();
+    RANGE.cut=now&&now.length&&to<Date.now()-ms*2?now[0].timestamp:null;
+    o.datafeed.subscribe(sym,per,d=>{if(g===gen){liveUpdate(d);cdKick(120)}});subKey={s:sym,p:per};
     /* encuadra la zona completa */
     await new Promise(r=>setTimeout(r,30));if(g!==gen)return;const L=chart.getDataList();if(!L.length)return;
     let i0=L.findIndex(k=>k.timestamp>=RANGE.t0),i1=L.findIndex(k=>k.timestamp>=RANGE.t1);if(i0<0)i0=0;if(i1<0)i1=L.length-1;
@@ -1916,7 +1920,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
       priceMark:{high:{show:false},low:{show:false}},tooltip:{showRule:"none"}}})}
     /* modo limpio (espejo): sin precio, sin hora, sin cuadrícula ni leyenda */
     try{BGC=getComputedStyle(root).getPropertyValue("--chartbg").trim()||BGC}catch(e){}
-    if(RANGE)chart.setStyles({candle:{priceMark:{last:{show:false}}}});root.classList.toggle("w-range",!!RANGE);
+    root.classList.toggle("w-range",!!RANGE);
     if(o.getClean&&o.getClean()){const off={show:false};chart.setStyles({xAxis:{show:false},yAxis:{show:false},grid:{show:false},candle:{tooltip:{showRule:"none"},priceMark:{show:false}},indicator:{tooltip:{showRule:"none"}},crosshair:{horizontal:{text:off},vertical:{text:off}}})}
     if(dimC&&!hideC){const z="rgba(140,150,170,.16)";chart.setStyles({candle:{bar:{upColor:z,downColor:z,noChangeColor:z,upBorderColor:z,downBorderColor:z,noChangeBorderColor:z,upWickColor:z,downWickColor:z,noChangeWickColor:z},priceMark:{last:{show:false}}}})}
     if(hideC){const z="rgba(0,0,0,0)";chart.setStyles({candle:{bar:{upColor:z,downColor:z,noChangeColor:z,upBorderColor:z,downBorderColor:z,noChangeBorderColor:z,upWickColor:z,downWickColor:z,noChangeWickColor:z},
@@ -1932,7 +1936,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   ind.main.forEach(n=>addInd(n,"main",true));const subs=Object.keys(ind.sub);ind.sub={};subs.forEach(n=>addInd(n,"sub",true));
   loadData();
 
-  return{setRange:r=>{const n=r&&r.t0&&r.t1?{t0:r.t0,t1:r.t1}:null;if(JSON.stringify(n)===JSON.stringify(RANGE)&&n)return;RANGE=n;loadData()},inRange:()=>!!RANGE,markTool:on=>on===undefined?(ctOn&&ctMode==="mark"):closeTool(on,"mark"),setDbMin:on=>setDbMin(on,false),rawData:()=>RAW.slice(),closeTool:on=>on===undefined?(ctOn&&ctMode==="close"):closeTool(on,"close"),
+  return{rangeCut:()=>RANGE&&RANGE.cut||null,setRange:r=>{const n=r&&r.t0&&r.t1?{t0:r.t0,t1:r.t1}:null;if(JSON.stringify(n)===JSON.stringify(RANGE)&&n)return;RANGE=n;loadData()},inRange:()=>!!RANGE,markTool:on=>on===undefined?(ctOn&&ctMode==="mark"):closeTool(on,"mark"),setDbMin:on=>setDbMin(on,false),rawData:()=>RAW.slice(),closeTool:on=>on===undefined?(ctOn&&ctMode==="close"):closeTool(on,"close"),
     pickArea:(cb,noZoom)=>zoomTool(true,cb,noZoom),picking:()=>!!(zoomOn&&pickCb),cancelPick:()=>zoomTool(false),
     /* muestra exactamente ese tramo de tiempo. Si es más viejo que lo cargado, trae velas más antiguas POR PARTES y las agrega
        (sin borrar el gráfico ni recargar todo), así no se traba ni salta al presente. opts.noLoad: solo encuadra con lo que ya hay */

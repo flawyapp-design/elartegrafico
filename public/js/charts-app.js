@@ -795,7 +795,7 @@ function start(){
     /* nunca más atrás que lo cargado: siempre queda una pantalla llena de velas (al llegar al borde se cargan más) */
     const end=Math.round(r.realTo)-1,to=Math.max(Math.min(L.length-1,Math.ceil(n)+2),end-Math.round(n*screens));c.scrollToDataIndex(to,300)}catch(e){}}
   /* bucle: dibujo en vivo (cada cuadro, sin clics) */
-  function mirLoop(){if(!MIR)return;MIR.raf=requestAnimationFrame(mirLoop);const now=performance.now();if(now-(MIR.lt||0)<70)return;MIR.lt=now;
+  function mirLoop(){if(!MIR)return;MIR.raf=requestAnimationFrame(mirLoop);const now=performance.now();if(now-(MIR.lt||0)<160)return;MIR.lt=now;
     const M=mirMain();let live=null;try{live=M.kc.liveDraw&&M.kc.liveDraw()}catch(e){}
     /* 1) dibujo en vivo: se ve en el espejo antes de soltarlo, y las zonas/líneas horizontales se extienden hacia atrás */
     const lk=live?JSON.stringify(live.points.map(p=>[p.timestamp,+(+p.value).toFixed(5)])):"";
@@ -840,6 +840,8 @@ function start(){
     try{const c=MIR.kc.chart,L=c.getDataList(),r=c.getVisibleRange();const a=L[Math.max(0,Math.floor(r.realFrom))],b=L[Math.min(L.length-1,Math.ceil(r.realTo)-1)];
       const f=t=>new Date(t).toLocaleDateString("es-CO",{day:"numeric",month:"short"})+(/[mH]$/.test(pt)?" "+new Date(t).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):"");
       const sp=MIR.w.querySelector("[data-rng]");if(sp&&a&&b&&MIR.rk!==a.timestamp+"|"+b.timestamp+pt&&(MIR.rk=a.timestamp+"|"+b.timestamp+pt))sp.textContent=`Pasado · ${f(a.timestamp)} – ${f(b.timestamp)}${MIR.ownTf?" · "+pt:""}`}catch(e){}
+    /* separador entre la zona del pasado y el pedacito del presente */
+    try{const cut=MIR.kc.rangeCut&&MIR.kc.rangeCut();if(cut!==MIR.cutv){MIR.cutv=cut;MIR.kc.setGuest(cut?{c:[{name:"verticalStraightLine",points:[{timestamp:cut,value:0}],styles:{line:{color:"rgba(226,181,92,.55)",size:1,style:"dashed",dashedValue:[6,4]}},extendData:{lbl:{t:"⋯ ahora",c:"#e2b55c",s:10}},lock:true}]}:{},"mirCut")}}catch(e){}
     /* precio actual del mercado (del gráfico grande) como línea en el espejo, aunque el espejo esté en el pasado */
     try{const ML=M.kc.chart.getDataList(),lk=ML[ML.length-1];const KL=MIR.kc.chart.getDataList(),anc=KL.length?KL[Math.floor(KL.length/2)].timestamp:0;
       if(lk&&anc&&MIR.pxv!==lk.close+"|"+anc){MIR.pxv=lk.close+"|"+anc;const up=lk.close>=lk.open;const col=up?"#089981":"#f23645";
@@ -1391,7 +1393,8 @@ function start(){
       if(window.EAGN)EAGN.notify({cat:"spike",title:`Spike en ${nm(t)}`,body:`${up?"+":"−"}${sz.toFixed(pr)} pts · vela M5 de las ${hh(m5)}`,sound:c.sp.snd,important:true,tone:up?"ok":"bad",tag:"spk-"+t,act:{label:"Ver gráfico",fn:()=>{try{const s2=bySym[t];if(s2)panes[active].kc.setSymbol(info(s2))}catch(e){}}}});
       else{SND.play(c.sp.snd,c.vol);toast(`⚡ <b>Spike en ${esc(nm(t))}</b>: ${up?"+":"−"}${sz.toFixed(pr)} pts · vela M5 de las ${hh(m5)}`);sysNote(`⚡ Spike en ${nm(t)}`,`${up?"+":"−"}${sz.toFixed(pr)} pts · vela M5 de las ${hh(m5)}`,"spk-"+t)}
       const b=$("#alb");if(b){b.classList.remove("spkfl");void b.offsetWidth;b.classList.add("spkfl")}
-      if(c.sp.show!==false)showChart(t)}
+      /* con el Modo espejo abierto no se cambia de mercado (solo llega el aviso) */
+      if(c.sp.show!==false&&!(window.__eagMirror&&window.__eagMirror.state()))showChart(t)}
     /* te muestra ese gráfico: si ya está en uno de tus gráficos lo enfoca; si no, lo abre en el gráfico activo */
     function showChart(t){try{const n=visible();let j=-1;for(let k=0;k<n;k++)if(curSym(k)===t){j=k;break}
       /* ya lo estás viendo: no te muevo nada (ni el gráfico ni el zoom), solo lo resalto */
