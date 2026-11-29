@@ -1967,6 +1967,18 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     reloadDrawings(){if(ready)restoreDrawings()},
     reloadData(){loadData()},
     drawings(){return sym?JSON.parse(JSON.stringify(loadD()[sym.ticker]||[])):[]},
+    /* dibujos actuales con su id (para que el asistente pueda editarlos) */
+    listOv(){const out=[];ovs.forEach((v,id)=>{if(v.done&&v.points&&v.points.length)out.push({id,name:v.name,points:v.points.map(p=>({timestamp:p.timestamp,value:p.value})),box:BOX.test(v.name),extendData:v.extendData||{},lock:!!v.lock,visible:tfOk(v),style:curStyle(id)})});return out},
+    /* cambia un dibujo existente: puntos (en cajas: 2 esquinas), color, grosor, texto */
+    editOv(id,ch){const v=ovs.get(id);if(!v)return false;ch=ch||{};
+      if(Array.isArray(ch.points)&&ch.points.length){let pts=ch.points.map(p=>({timestamp:+p.timestamp,value:+p.value}));if(BOX.test(v.name)&&pts.length===2)pts=boxPts(pts[0],pts[1]);
+        try{chart.overrideOverlay({id,points:pts})}catch(e){return false}v.points=pts.map(p=>({timestamp:p.timestamp,value:p.value}))}
+      if(ch.text!=null){v.extendData=Object.assign({},v.extendData||{},{text:String(ch.text)});try{chart.overrideOverlay({id,extendData:v.extendData})}catch(e){}}
+      if(ch.extendData){v.extendData=Object.assign({},v.extendData||{},ch.extendData);try{chart.overrideOverlay({id,extendData:v.extendData})}catch(e){}}
+      if(ch.color||ch.size){const st={};if(ch.color)st.color=ch.color;if(ch.size)st.size=+ch.size;setStyle(id,st)}
+      if(ch.lock!=null){v.lock=!!ch.lock;try{chart.overrideOverlay({id,lock:v.lock})}catch(e){}}
+      persist();return true},
+    removeOvId(id){if(!ovs.has(id))return false;removeOv(id);return true},
     setGuest,importDrawings,refreshAuto(){azKey=null;refreshAuto()},_autoN:()=>(guest.auto||[]).length+"/"+guestIds.length,
     repaint(){applyStyles()}}
 };

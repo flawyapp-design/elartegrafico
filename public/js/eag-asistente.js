@@ -5,7 +5,7 @@
    - "Oye Arte": si activas la escucha continua, basta con decir "Oye Arte, ..." */
 (function(){
 "use strict";
-let X=null,pan=null,btn=null,rec=null,listening=false,wake=null,hist=[],busy=false;
+let X=null,pan=null,btn=null,rec=null,listening=false,wake=null,hist=[],busy=false,talking=false,glow=null;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const cfg=()=>{const S=X.SAVE;if(!S.arte||typeof S.arte!=="object")S.arte={};const d={voz:true,oye:false,min:false,x:null,y:null,rate:1.05,alias:{}};for(const k in d)if(S.arte[k]===undefined)S.arte[k]=d[k];return S.arte};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -14,7 +14,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 let voice=null;function pickVoice(){const V=speechSynthesis.getVoices()||[];voice=V.find(v=>/es[-_](CO|MX|US|419)/i.test(v.lang)&&/natural|neural|google|paulina|sabina|dalia|salome/i.test(v.name))||V.find(v=>/^es/i.test(v.lang))||null}
 try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
 function say(t){if(!cfg().voz||!t||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.replace(/[*_#`]/g,""));u.lang=voice?voice.lang:"es-CO";if(voice)u.voice=voice;u.rate=cfg().rate||1.05;
-  u.onstart=()=>btn&&btn.classList.add("talk");u.onend=()=>btn&&btn.classList.remove("talk");speechSynthesis.speak(u)}catch(e){}}
+  u.onstart=()=>{talking=true;btn&&btn.classList.add("talk");paintBtn()};u.onend=u.onerror=()=>{talking=false;btn&&btn.classList.remove("talk");paintBtn()};speechSynthesis.speak(u)}catch(e){}}
 
 /* ---------- escuchar ---------- */
 function listen(silent){silent=silent===true;if(!SR){X.toast("Tu navegador no deja usar el micrófono para dictar. Escríbeme en el cuadro del asistente.");open();return}
@@ -47,11 +47,22 @@ function scanUI(){const out=[];const seen=new Set();
   return out.slice(0,160)}
 const uiText=L=>L.map(u=>`${u.id}: ${u.lb}${u.kind?" ("+u.kind+")":""}${u.zone?" ["+u.zone+"]":""}`).join("\n");
 
+/* ---------- dibujos existentes (con id corto para editarlos) ---------- */
+let DR=new Map();
+function idxOf(L,ts,ms){if(!L.length)return 0;if(ts>=L[L.length-1].timestamp)return L.length-1+Math.round((ts-L[L.length-1].timestamp)/ms);if(ts<=L[0].timestamp)return Math.round((ts-L[0].timestamp)/ms);
+  let a=0,b=L.length-1;while(b-a>1){const m=(a+b)>>1;if(L[m].timestamp<=ts)a=m;else b=m}return ts-L[a].timestamp<L[b].timestamp-ts?a:b}
+function msK(L){return L.length>1?Math.max(1000,L[L.length-1].timestamp-L[L.length-2].timestamp):60000}
+function drawList(k){if(!k.listOv)return[];const L=k.chart.getDataList(),ms=msK(L),last=L.length-1;let vr=null;try{vr=k.chart.getVisibleRange()}catch(e){}
+  DR=new Map();const T=window.EAGTools?window.EAGTools.list():[];
+  return k.listOv().slice(-40).map((d,i)=>{const sid="d"+(i+1);DR.set(sid,d.id);const ix=d.points.map(p=>idxOf(L,p.timestamp,ms)),vs=d.points.map(p=>p.value);
+    const i0=Math.min(...ix),i1=Math.max(...ix),nm=(T.find(t=>t[0]===d.name)||[0,d.name.replace(/^eag/,"")])[1];
+    return{id:sid,tipo:nm,box:d.box,arriba:Math.max(...vs),abajo:Math.min(...vs),precios:[...new Set(vs)].slice(0,4),desde:last-i0,hasta:last-i1,color:d.style&&d.style.color,texto:(d.extendData||{}).text,vis:d.visible,enPantalla:vr?i1>=vr.from&&i0<=vr.to:false}})}
+
 /* ---------- lo que sabe del gráfico ---------- */
 function context(deep){const P=X.active(),k=P&&P.kc;if(!k)return"";let s="";try{const sy=k.getSymbol(),pe=k.getPeriod(),L=k.chart.getDataList(),lk=L[L.length-1];const pr=sy.pricePrecision||3;const f=v=>(+v).toFixed(pr);
   s+=`Mercado activo: ${sy.name||sy.ticker} (ticker ${sy.ticker}) · temporalidad ${pe.text} · último precio ${lk?f(lk.close):"?"} · hora ${new Date().toLocaleString("es-CO")}\n`;
   const n=deep?80:20;s+=`Últimas ${Math.min(n,L.length)} velas (hora,apertura,máximo,mínimo,cierre):\n`+L.slice(-n).map(c=>[new Date(c.timestamp).toLocaleString("es-CO",{day:"2-digit",hour:"2-digit",minute:"2-digit"}),f(c.open),f(c.high),f(c.low),f(c.close)].join(",")).join("\n")+"\n";
-  const D=(k.drawings()||[]).slice(-25);if(D.length)s+="Dibujos del usuario: "+D.map(d=>d.name.replace(/^eag/,"")+"@"+(d.points||[]).slice(0,2).map(q=>f(q.value)).join("–")).join("; ")+"\n";
+  try{const D=drawList(k);if(D.length){s+="Dibujos en el gráfico (id: tipo · precios · velas atrás desde→hasta, 0 = vela actual, negativo = futuro · color · en pantalla). Para cambiarlos usa editar_dibujo:\n"+D.map(d=>`${d.id}: ${d.tipo}${d.texto?" «"+d.texto+"»":""} · ${d.box?`${f(d.abajo)}–${f(d.arriba)}`:d.precios.map(f).join(", ")} · ${d.desde}→${d.hasta} · ${d.color||""}${d.vis?"":" · oculto"}${d.enPantalla?" · en pantalla":""}`).join("\n")+"\n"}}catch(e){}
   try{const G=window.EAGGaps&&window.EAGGaps._last()[sy.ticker];if(G&&G.length)s+="Gaps pendientes: "+G.slice(0,10).map(g=>`${g.tf} ${f(g.lo)}–${f(g.hi)}`).join("; ")+"\n"}catch(e){}
   s+=`Espejo ${window.__eagMirror&&window.__eagMirror.state()?"abierto":"cerrado"}.\n`}catch(e){}
   try{const A=cfg().alias||{};const k2=Object.keys(A);if(k2.length)s+="Alias aprendidos (dice → significa): "+k2.map(x=>x+" → "+A[x]).join("; ")+"\n"}catch(e){}
@@ -95,6 +106,24 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
   case"escribir":{const e=UI.get(a.id);if(!e||!e.isConnected||!/^(INPUT|TEXTAREA)$/.test(e.tagName))return"Ese campo no está.";e.focus();e.value=String(a.texto||"");e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));
     if(a.enter)e.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));await new Promise(r=>setTimeout(r,400));const now=scanUI();return`Escribí "${a.texto}".\nAhora en pantalla:\n`+uiText(now.filter(u=>u.zone==="menú abierto").slice(0,60))}
   case"cerrar_menus":{document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));document.querySelectorAll(".smodal").forEach(m=>m.remove());return"Cerré los menús."}
+  case"editar_dibujo":{await ready(k);const wid=DR.get(a.id);const d=wid&&k.listOv().find(x=>x.id===wid);if(!d)return"No encontré ese dibujo (la lista cambió). Revisa los ids de nuevo.";
+    if(a.borrar){k.removeOvId(wid);return"Dibujo borrado."}
+    const L=k.chart.getDataList(),ms=msK(L),last=L.length-1,tsAt=i=>i<=last&&i>=0?L[i].timestamp:i>last?L[last].timestamp+(i-last)*ms:L[0].timestamp+i*ms;
+    let P=d.points.map(p=>({i:idxOf(L,p.timestamp,ms),v:p.value}));
+    if(d.box){let l=Math.min(...P.map(p=>p.i)),r=Math.max(...P.map(p=>p.i)),t=Math.max(...P.map(p=>p.v)),b=Math.min(...P.map(p=>p.v));
+      if(a.desde_velas_atras!=null)l=last-Math.round(+a.desde_velas_atras);if(a.hasta_velas_atras!=null)r=last-Math.round(+a.hasta_velas_atras);
+      if(a.alargar_derecha)r+=Math.round(+a.alargar_derecha);if(a.alargar_izquierda)l-=Math.round(+a.alargar_izquierda);
+      if(a.mover_velas){const n=Math.round(+a.mover_velas);l+=n;r+=n}
+      if(a.precio_arriba!=null)t=+a.precio_arriba;if(a.precio_abajo!=null)b=+a.precio_abajo;if(a.mover_precio){t+=+a.mover_precio;b+=+a.mover_precio}
+      if(r-l<1)return"Así el dibujo quedaría sin ancho; no lo cambié.";P=[{i:l,v:Math.max(t,b)},{i:r,v:Math.min(t,b)}]}
+    else{const first=P.reduce((m,p,j)=>p.i<P[m].i?j:m,0),lastP=P.reduce((m,p,j)=>p.i>P[m].i?j:m,0);
+      if(a.alargar_derecha)P[lastP].i+=Math.round(+a.alargar_derecha);if(a.alargar_izquierda)P[first].i-=Math.round(+a.alargar_izquierda);
+      if(a.desde_velas_atras!=null)P[first].i=last-Math.round(+a.desde_velas_atras);if(a.hasta_velas_atras!=null&&P.length>1)P[lastP].i=last-Math.round(+a.hasta_velas_atras);
+      if(a.mover_velas){const n=Math.round(+a.mover_velas);P.forEach(p=>p.i+=n)}if(a.mover_precio)P.forEach(p=>p.v+=+a.mover_precio);
+      if(Array.isArray(a.precios))a.precios.forEach((v,j)=>{if(P[j]&&isFinite(+v))P[j].v=+v})}
+    const ch={points:P.map(p=>({timestamp:tsAt(p.i),value:p.v}))};if(a.color)ch.color=a.color;if(a.grosor)ch.size=+a.grosor;if(a.texto!=null)ch.text=a.texto;if(a.bloquear!=null)ch.lock=!!a.bloquear;
+    if(!k.editOv(wid,ch))return"No pude cambiar ese dibujo.";const n=drawList(k).find(x=>DR.get(x.id)===wid);
+    const pr=(k.getSymbol()||{}).pricePrecision||3,F=v=>(+v).toFixed(pr);return n?`Listo. ${n.tipo} ahora: ${n.box?F(n.abajo)+"–"+F(n.arriba):n.precios.map(F).join(", ")} · velas ${n.desde}→${n.hasta}.`:"Listo."}
   case"vista":{const c=k.chart,bs=c.getBarSpace(),W=(k.el&&k.el.querySelector(".wchart")||{}).clientWidth||c.getSize().width||800,n=+a.cantidad;
     switch(a.accion){case"acercar":c.setBarSpace(Math.min(60,bs*(n>1?n:1.6)));return"Acerqué el gráfico.";case"alejar":c.setBarSpace(Math.max(1,bs/(n>1?n:1.6)));return"Alejé el gráfico.";
       case"izquierda":c.scrollByDistance((n>0?n:40)*bs,300);return`Me moví ${n>0?n:40} velas al pasado.`;case"derecha":c.scrollByDistance(-(n>0?n:40)*bs,300);return`Me moví ${n>0?n:40} velas hacia el presente.`;
@@ -107,7 +136,7 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
 /* ---------- conversación ---------- */
 async function call(messages,deep){const token=await X.token();const r=await fetch("/api/asistente",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token,messages,analisis:deep})});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error==="falta_clave"?"Falta la clave de Anthropic en Vercel (ANTHROPIC_API_KEY).":j.error||("Error "+r.status));return j}
-async function ask(q,silent){if(busy)return;busy=true;if(!silent)open();add("yo",q);thinking(true);if(silent)bubble("🎙 "+q);
+async function ask(q,silent){if(busy)return;busy=true;paintBtn();if(!silent)open();add("yo",q);thinking(true);if(silent)bubble("🎙 "+q);
   const deep=/analiza|análisis|qué ves|que ves|cómo ves|como ves|explica|tendencia|qué opinas|que opinas/i.test(q);
   /* el estado actual del gráfico va pegado a tu pedido (solo en este turno) */
   const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido]\n${q}`});let final="";
@@ -118,7 +147,7 @@ async function ask(q,silent){if(busy)return;busy=true;if(!silent)open();add("yo"
       hist.push({role:"user",content:res})}
     if(final){add("arte",final);say(final);if(silent)bubble(final,6000)}}
   catch(e){add("err",e.message);say("No pude conectarme: "+e.message);if(silent)bubble("⚠ "+e.message,6000)}
-  finally{thinking(false);busy=false;
+  finally{thinking(false);busy=false;setTimeout(paintBtn,0);
     /* turno terminado: se deja solo el texto (sin razonamiento interno ni el estado viejo del gráfico) para el próximo pedido */
     try{if(hist[turn])hist[turn].content=q;hist=hist.map(m=>m.role==="assistant"&&Array.isArray(m.content)?{role:"assistant",content:m.content.filter(c=>c.type!=="thinking"&&c.type!=="redacted_thinking")}:m).filter(m=>!(m.role==="assistant"&&Array.isArray(m.content)&&!m.content.length))}catch(e){}if(hist.length>30)hist=hist.slice(-20);while(hist.length&&(hist[0].role!=="user"||typeof hist[0].content!=="string"))hist.shift();startWake()}}
 
@@ -126,7 +155,12 @@ async function ask(q,silent){if(busy)return;busy=true;if(!silent)open();add("yo"
 /* globito junto al botón para cuando hablas con "Oye Arte" sin abrir el chat */
 let bT=0;function bubble(t,ms){if(!btn)return;let b=document.querySelector(".ar-bub");if(!b){b=document.createElement("div");b.className="ar-bub";b.onclick=()=>{b.remove();open()};(X.host()||document.body).appendChild(b)}
   b.textContent=t;const r=btn.getBoundingClientRect();b.style.right=Math.max(8,innerWidth-r.right)+"px";b.style.bottom=(innerHeight-r.top+10)+"px";clearTimeout(bT);bT=setTimeout(()=>b.remove(),ms||4000)}
-function paintBtn(){if(!btn)return;btn.classList.toggle("on",listening);btn.classList.toggle("wake",!!wake);btn.title=listening?"Te escucho… (toca para terminar)":wake?'Di "Oye Arte…" o toca para hablar':"Hablar con Arte (Alt+A)"}
+/* brillo tipo Siri en los bordes de la pantalla: se ve cuando Arte te escucha, piensa o habla con el chat cerrado */
+function paintGlow(){const closed=!pan||pan.hidden,st=!closed?"":listening?"oye":busy?"piensa":talking?"habla":"";
+  if(!st){if(glow){glow.classList.remove("in");const g=glow;glow=null;setTimeout(()=>g.remove(),350)}return}
+  if(!glow){glow=document.createElement("div");glow.className="ar-glow";glow.setAttribute("aria-hidden","true");glow.innerHTML='<b></b><i></i>';document.body.appendChild(glow);requestAnimationFrame(()=>glow&&glow.classList.add("in"))}
+  glow.dataset.st=st}
+function paintBtn(){try{paintGlow()}catch(e){}if(!btn)return;btn.classList.toggle("lit",!!(listening||busy||talking));btn.classList.toggle("on",listening);btn.classList.toggle("wake",!!wake);btn.title=listening?"Te escucho… (toca para terminar)":wake?'Di "Oye Arte…" o toca para hablar':"Hablar con Arte (Alt+A)"}
 function live(t){const el=pan&&pan.querySelector(".ar-live");if(el){el.textContent=t;el.hidden=!t}}
 function thinking(on){const el=pan&&pan.querySelector(".ar-dots");if(el)el.hidden=!on}
 function add(who,t){if(!pan){open();pan.hidden=true}const box=pan.querySelector(".ar-log");const d=document.createElement("div");d.className="ar-m "+who;d.textContent=t;box.appendChild(d);box.scrollTop=box.scrollHeight}
