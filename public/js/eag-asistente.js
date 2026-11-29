@@ -258,7 +258,9 @@ async function ask(q,silent,alts){if(convo&&CONVO_OFF.test(q)){add("yo",q);setCo
   const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido${alts?" — dictado por voz":""}]\n${q}${alts&&alts.length?`\n(El dictado también pudo oír: ${[...new Set(alts)].filter(x=>x&&x!==q).slice(0,3).map(x=>"«"+x+"»").join(" / ")})`:""}`});let final="",fromVoice=!!alts,acted=false,failed=false;
   try{for(let step=0;step<8;step++){const j=await call(hist,deep);const C=j.content||[];hist.push({role:"assistant",content:C});
       const txt=C.filter(c=>c.type==="text").map(c=>c.text).join(" ").trim();if(txt)final=txt;
-      const T=C.filter(c=>c.type==="tool_use");if(!T.length||j.stop_reason!=="tool_use")break;
+      const T=C.filter(c=>c.type==="tool_use");
+      if(!T.length&&!txt){if(j.stop_reason==="max_tokens"&&step<7){hist.push({role:"user",content:[{type:"text",text:"Sigue: responde ya en una frase corta o usa la herramienta."}]});continue}final=final||"No me llegó respuesta. ¿Me lo repites?";break}
+      if(!T.length||j.stop_reason!=="tool_use")break;
       const res=[];for(const t of T){const out=await run(t.name,t.input||{});acted=true;if(/^(No |Falta|Ese |El usuario|Así el dibujo|Función desconocida|Acción de vista desconocida|Temporalidad no válida|Fecha no válida|Sin velas)/.test(out))failed=true;add("acc","⚙ "+out);res.push({type:"tool_result",tool_use_id:t.id,content:out})}
       hist.push({role:"user",content:res})}
     /* como Alexa: si fue una orden y salió bien, no lee nada, solo suena "listo"; las consultas, preguntas y problemas sí se dicen */

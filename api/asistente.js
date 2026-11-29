@@ -188,13 +188,20 @@ module.exports = async (req, res) => {
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: deep ? MODEL_ANALISIS : MODEL, max_tokens: deep ? 700 : 500,
+      body: JSON.stringify({ model: deep ? MODEL_ANALISIS : MODEL, max_tokens: deep ? 3000 : 1500,
+        /* órdenes: sin razonamiento largo (más rápido y no se queda sin espacio para responder) */
+        ...(deep || b.__noThink ? {} : { thinking: { type: "disabled" } }),
         /* las instrucciones y las herramientas no cambian: con caché salen mucho más baratas en cada orden */
         system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
         tools: TOOLS.map((t, i) => i === TOOLS.length - 1 ? Object.assign({}, t, { cache_control: { type: "ephemeral" } }) : t), messages: msgs })
     });
     const j = await r.json();
-    if (!r.ok) return res.status(502).json({ error: (j && j.error && j.error.message) || "Error de la API", type: j && j.error && j.error.type });
+    if (!r.ok) {
+      const msg = (j && j.error && j.error.message) || "Error de la API";
+      /* si algún modelo no acepta apagar el razonamiento, reintenta sin ese ajuste */
+      if (!deep && /thinking/i.test(msg) && !b.__retry) { b.__retry = 1; return module.exports(Object.assign({}, req, { body: Object.assign({}, b, { __noThink: 1 }) }), res); }
+      return res.status(502).json({ error: msg, type: j && j.error && j.error.type });
+    }
     return res.json({ content: j.content, stop_reason: j.stop_reason, usage: j.usage });
   } catch (e) { return res.status(502).json({ error: "No se pudo hablar con la API" }); }
 };
