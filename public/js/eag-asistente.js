@@ -1,0 +1,109 @@
+/* EAG Charts · Asistente "Arte" (solo administradores)
+   Le hablas (o escribes) y Claude entiende lo que quieres hacer en el gráfico; las acciones se hacen aquí mismo
+   y te responde en voz alta. La clave de la API nunca pasa por el navegador: la usa el servidor /api/asistente.
+   - Botón 🎙 (o mantén presionada la tecla Alt+A) para hablar.
+   - "Oye Arte": si activas la escucha continua, basta con decir "Oye Arte, ..." */
+(function(){
+"use strict";
+let X=null,pan=null,btn=null,rec=null,listening=false,wake=null,hist=[],busy=false;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const cfg=()=>{const S=X.SAVE;if(!S.arte||typeof S.arte!=="object")S.arte={};const d={voz:true,oye:false,min:false,x:null,y:null,rate:1.05};for(const k in d)if(S.arte[k]===undefined)S.arte[k]=d[k];return S.arte};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- voz que responde ---------- */
+let voice=null;function pickVoice(){const V=speechSynthesis.getVoices()||[];voice=V.find(v=>/es[-_](CO|MX|US|419)/i.test(v.lang)&&/natural|neural|google|paulina|sabina|dalia|salome/i.test(v.name))||V.find(v=>/^es/i.test(v.lang))||null}
+try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
+function say(t){if(!cfg().voz||!t||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.replace(/[*_#`]/g,""));u.lang=voice?voice.lang:"es-CO";if(voice)u.voice=voice;u.rate=cfg().rate||1.05;
+  u.onstart=()=>btn&&btn.classList.add("talk");u.onend=()=>btn&&btn.classList.remove("talk");speechSynthesis.speak(u)}catch(e){}}
+
+/* ---------- escuchar ---------- */
+function listen(){if(!SR){X.toast("Tu navegador no deja usar el micrófono para dictar. Escríbeme en el cuadro del asistente.");open();return}
+  if(listening){try{rec.stop()}catch(e){}return}stopWake();
+  rec=new SR();rec.lang="es-CO";rec.interimResults=true;rec.continuous=false;let fin="";
+  rec.onresult=e=>{let t="";for(let i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=e.results[i][0].transcript}live(t)};
+  rec.onerror=e=>{if(e.error==="not-allowed")X.toast("Permite el micrófono para hablarle a Arte (candado de la barra de direcciones).")};
+  rec.onend=()=>{listening=false;paintBtn();live("");const q=fin.trim();if(q)ask(q);else startWake()};
+  try{speechSynthesis.cancel()}catch(e){}listening=true;paintBtn();open();try{rec.start()}catch(e){listening=false;paintBtn()}}
+/* "Oye Arte": escucha continua en segundo plano que solo reacciona a la palabra clave */
+function startWake(){if(!SR||!cfg().oye||wake||listening||document.hidden)return;try{wake=new SR();wake.lang="es-CO";wake.continuous=true;wake.interimResults=false;
+  wake.onresult=e=>{const r=e.results[e.results.length-1];const t=(r&&r[0].transcript||"").toLowerCase();const m=t.match(/(?:oye|hola|ey)\s*,?\s*arte\b[\s,.:]*(.*)/i);if(m){const q=m[1].trim();stopWake();open();if(q.length>2)ask(q);else listen()}};
+  wake.onend=()=>{wake=null;setTimeout(startWake,600)};wake.onerror=()=>{};wake.start();paintBtn()}catch(e){wake=null}}
+function stopWake(){if(wake){const w=wake;wake=null;w.onend=null;try{w.stop()}catch(e){}}paintBtn()}
+
+/* ---------- lo que sabe del gráfico ---------- */
+function context(deep){const P=X.active(),k=P&&P.kc;if(!k)return"";let s="";try{const sy=k.getSymbol(),pe=k.getPeriod(),L=k.chart.getDataList(),lk=L[L.length-1];const pr=sy.pricePrecision||3;const f=v=>(+v).toFixed(pr);
+  s+=`Mercado activo: ${sy.name||sy.ticker} (ticker ${sy.ticker}) · temporalidad ${pe.text} · último precio ${lk?f(lk.close):"?"} · hora ${new Date().toLocaleString("es-CO")}\n`;
+  const n=deep?80:20;s+=`Últimas ${Math.min(n,L.length)} velas (hora,apertura,máximo,mínimo,cierre):\n`+L.slice(-n).map(c=>[new Date(c.timestamp).toLocaleString("es-CO",{day:"2-digit",hour:"2-digit",minute:"2-digit"}),f(c.open),f(c.high),f(c.low),f(c.close)].join(",")).join("\n")+"\n";
+  const D=(k.drawings()||[]).slice(-25);if(D.length)s+="Dibujos del usuario: "+D.map(d=>d.name.replace(/^eag/,"")+"@"+(d.points||[]).slice(0,2).map(q=>f(q.value)).join("–")).join("; ")+"\n";
+  try{const G=window.EAGGaps&&window.EAGGaps._last()[sy.ticker];if(G&&G.length)s+="Gaps pendientes: "+G.slice(0,10).map(g=>`${g.tf} ${f(g.lo)}–${f(g.hi)}`).join("; ")+"\n"}catch(e){}
+  s+=`Espejo ${window.__eagMirror&&window.__eagMirror.state()?"abierto":"cerrado"}.\n`}catch(e){}
+  s+="Mercados disponibles (ticker = nombre): "+X.markets().slice(0,160).map(m=>m.t+"="+m.n).join(", ");return s}
+
+/* ---------- acciones ---------- */
+const FEAT={espejo:()=>window.__eagMirror.start(),termino_de_hora:()=>window.EAGCierre.open(),marcar_vela:()=>X.active().kc.markTool(true),aviso_de_gap:()=>window.EAGGaps.open(),
+  ver_solo_dibujos:a=>{const k=X.active().kc;k.hideCandles(a==="apagar"?false:a==="activar"?true:!k.hideCandles())},modo_clase:()=>X.tap("clb"),laser:()=>X.tap("lzb"),replay:()=>X.tap("rpb")||X.tap("prob"),
+  journal:()=>window.EAGJournal&&window.EAGJournal.toggle(true),marcador:()=>{const b=document.querySelector(".pane.act .wtrk")||document.querySelector(".wtrk");b&&b.click()},aviso_swap:()=>window.EAGSwap&&window.EAGSwap.open(null),
+  exclusivas:()=>window.EAGExclusivas.open(),pantalla_completa:()=>X.tap("fsb")};
+/* espera a que el gráfico termine de cargar (después de cambiar de mercado o temporalidad) */
+async function ready(k){for(let i=0;i<40;i++){try{if(k.chart.getDataList().length&&!(k.busy&&k.busy()))return true}catch(e){}await new Promise(r=>setTimeout(r,150))}return false}
+async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
+  case"cambiar_mercado":{const t=String(a.ticker||"").trim();if(!X.markets().some(m=>m.t===t))return`No encontré el mercado ${t}.`;X.setSym(t);await new Promise(r=>setTimeout(r,200));await ready(X.active().kc);return`Mercado cambiado a ${t}.`}
+  case"cambiar_temporalidad":{const p=X.per(a.tf);if(!p)return"Temporalidad no válida.";k.setPeriod(p);await new Promise(r=>setTimeout(r,200));await ready(k);return`Temporalidad ${a.tf}.`}
+  case"marcar_zona":{await ready(k);const L=k.chart.getDataList();if(!L.length)return"Sin velas.";const t0=L[Math.max(0,L.length-40)].timestamp,t1=L[L.length-1].timestamp;const hi=Math.max(+a.desde,+a.hasta),lo=Math.min(+a.desde,+a.hasta);
+    const col=a.tipo==="compra"?"#089981":a.tipo==="venta"?"#f23645":null;const ex=Object.assign({},col?{color:col,fill:a.tipo==="compra"?"rgba(8,153,129,.14)":"rgba(242,54,69,.14)"}:{},a.texto?{text:a.texto}:{});
+    k.importDrawings([{name:"eagZone",points:[{timestamp:t0,value:hi},{timestamp:t1,value:lo}],extendData:ex}]);return`Zona ${a.tipo||""} marcada entre ${lo} y ${hi}.`}
+  case"linea_horizontal":{await ready(k);const L=k.chart.getDataList();k.importDrawings([{name:"horizontalStraightLine",points:[{timestamp:L[L.length-1].timestamp,value:+a.precio}]}]);return`Línea en ${a.precio}.`}
+  case"borrar_dibujos":{if(a.cuales==="todos"){if(!confirm("¿Borrar TODOS los dibujos de este mercado?"))return"El usuario canceló.";k.clearDrawings();return"Dibujos borrados."}
+    return k.removeLastDrawing()?"Último dibujo borrado.":"No hay dibujos."}
+  case"alerta_precio":{X.alert(+a.precio);return`Abrí la alerta en ${a.precio} para que la confirmes.`}
+  case"funcion":{const f=FEAT[a.nombre];if(!f)return"Función desconocida.";f(a.accion);return`${a.nombre.replace(/_/g," ")} ${a.accion||"abierto"}.`}
+  case"mover_grafico":{if(!a.a||a.a==="ahora"){k.chart.scrollToRealTime(300);return"Al presente."}const t=Date.parse(a.a);if(!isFinite(t))return"Fecha no válida.";k.chart.scrollToTimestamp(t,300);return"Gráfico movido."}
+  }}catch(e){return"No se pudo: "+e.message}return"Acción desconocida."}
+
+/* ---------- conversación ---------- */
+async function call(messages,deep){const token=await X.token();const r=await fetch("/api/asistente",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token,messages,context:context(deep),analisis:deep})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error==="falta_clave"?"Falta la clave de Anthropic en Vercel (ANTHROPIC_API_KEY).":j.error||("Error "+r.status));return j}
+async function ask(q){if(busy)return;busy=true;open();add("yo",q);thinking(true);
+  const deep=/analiza|análisis|qué ves|que ves|cómo ves|como ves|explica|tendencia|qué opinas|que opinas/i.test(q);
+  hist.push({role:"user",content:q});let final="";
+  try{for(let step=0;step<5;step++){const j=await call(hist,deep);const C=j.content||[];hist.push({role:"assistant",content:C});
+      const txt=C.filter(c=>c.type==="text").map(c=>c.text).join(" ").trim();if(txt)final=txt;
+      const T=C.filter(c=>c.type==="tool_use");if(!T.length||j.stop_reason!=="tool_use")break;
+      const res=[];for(const t of T){const out=await run(t.name,t.input||{});add("acc","⚙ "+out);res.push({type:"tool_result",tool_use_id:t.id,content:out})}
+      hist.push({role:"user",content:res})}
+    if(final){add("arte",final);say(final)}}
+  catch(e){add("err",e.message);say("No pude conectarme: "+e.message)}
+  finally{thinking(false);busy=false;if(hist.length>30)hist=hist.slice(-20);while(hist.length&&(hist[0].role!=="user"||typeof hist[0].content!=="string"))hist.shift();startWake()}}
+
+/* ---------- interfaz ---------- */
+function paintBtn(){if(!btn)return;btn.classList.toggle("on",listening);btn.classList.toggle("wake",!!wake);btn.title=listening?"Te escucho… (toca para terminar)":wake?'Di "Oye Arte…" o toca para hablar':"Hablar con Arte (Alt+A)"}
+function live(t){const el=pan&&pan.querySelector(".ar-live");if(el){el.textContent=t;el.hidden=!t}}
+function thinking(on){const el=pan&&pan.querySelector(".ar-dots");if(el)el.hidden=!on}
+function add(who,t){if(!pan)open();const box=pan.querySelector(".ar-log");const d=document.createElement("div");d.className="ar-m "+who;d.textContent=t;box.appendChild(d);box.scrollTop=box.scrollHeight}
+function open(){if(pan){pan.hidden=false;return}const C=cfg();pan=document.createElement("div");pan.className="ar-pan";pan.setAttribute("role","dialog");pan.setAttribute("aria-label","Asistente Arte");
+  pan.innerHTML=`<div class="ar-h"><span class="ar-orb"></span><b>Arte</b><small>tu asistente</small><button data-a="voz" title="Voz de respuesta">${C.voz?"🔊":"🔇"}</button><button data-a="oye" class="${C.oye?"on":""}" title='Escucha "Oye Arte"'>👂</button><button data-a="min" title="Minimizar">–</button><button data-a="x" title="Cerrar">✕</button></div>
+    <div class="ar-log"><div class="ar-m arte">Hola Nicolás. Dime qué hago: "pon Crash 500 en 5 minutos", "márcame una zona de compra entre 15600 y 15650", "abre el espejo" o "¿qué ves en el gráfico?".</div></div>
+    <div class="ar-live" hidden></div><div class="ar-dots" hidden><i></i><i></i><i></i></div>
+    <form class="ar-in"><button type="button" class="ar-mic" title="Hablar">🎙</button><input placeholder="Escríbele a Arte…" aria-label="Mensaje para Arte"><button class="ar-go" title="Enviar">➤</button></form>`;
+  (X.host()||document.body).appendChild(pan);pan.classList.toggle("min",!!C.min);
+  pan.querySelector('[data-a="x"]').onclick=()=>{pan.hidden=true};
+  pan.querySelector('[data-a="min"]').onclick=()=>{C.min=!C.min;X.save();pan.classList.toggle("min",C.min)};
+  pan.querySelector('[data-a="voz"]').onclick=e=>{C.voz=!C.voz;X.save();e.currentTarget.textContent=C.voz?"🔊":"🔇";if(!C.voz)try{speechSynthesis.cancel()}catch(x){}};
+  pan.querySelector('[data-a="oye"]').onclick=e=>{C.oye=!C.oye;X.save();e.currentTarget.classList.toggle("on",C.oye);if(C.oye){startWake();X.toast('👂 Di "Oye Arte" y lo que necesites.')}else stopWake()};
+  pan.querySelector(".ar-mic").onclick=listen;
+  pan.querySelector(".ar-in").onsubmit=e=>{e.preventDefault();const i=pan.querySelector(".ar-in input");const q=i.value.trim();if(q){i.value="";ask(q)}};
+  const h=pan.querySelector(".ar-h");h.onpointerdown=e=>{if(e.target.closest("button"))return;e.preventDefault();const r=pan.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;try{h.setPointerCapture(e.pointerId)}catch(x){}pan.classList.add("moving");
+    h.onpointermove=ev=>{C.x=Math.round(ev.clientX-dx);C.y=Math.round(ev.clientY-dy);place()};h.onpointerup=()=>{h.onpointermove=null;pan.classList.remove("moving");X.save()}};
+  place()}
+function place(){if(!pan)return;const C=cfg(),W=innerWidth,H=innerHeight;const w=pan.offsetWidth||340,h=pan.offsetHeight||420;const x=C.x==null?W-w-20:C.x,y=C.y==null?H-h-90:C.y;pan.style.left=Math.max(4,Math.min(W-w-4,x))+"px";pan.style.top=Math.max(4,Math.min(H-60,y))+"px"}
+function mount(){btn=document.createElement("button");btn.className="ar-btn";btn.innerHTML='<span class="ar-orb"></span><span class="t">Arte</span>';btn.onclick=e=>{e.stopPropagation();if(pan&&!pan.hidden&&!listening)listen();else{open();listen()}};
+  btn.oncontextmenu=e=>{e.preventDefault();open()};(X.host()||document.body).appendChild(btn);paintBtn();
+  addEventListener("keydown",e=>{if(e.altKey&&(e.key==="a"||e.key==="A"||e.code==="KeyA")&&!e.repeat){e.preventDefault();open();listen()}});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)stopWake();else startWake()});
+  addEventListener("resize",()=>requestAnimationFrame(place));startWake()}
+window.EAGArte={init(ctx){X=ctx;if(!X.isAdmin())return;mount();
+    /* revisa una vez si la clave está puesta en Vercel */
+    setTimeout(async()=>{try{const token=await X.token();const r=await fetch("/api/asistente",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token,action:"status"})});const j=await r.json().catch(()=>({}));
+      if(r.ok&&!j.key){btn.classList.add("nokey");btn.title="Falta poner ANTHROPIC_API_KEY en Vercel"}}catch(e){}},2500)},
+  open,listen,ask,_ctx:d=>context(d),_run:run};
+})();

@@ -1,0 +1,77 @@
+/* Asistente "Arte" de EAG Charts (solo para administradores).
+   - La clave de Anthropic vive SOLO aquí, en la variable de entorno ANTHROPIC_API_KEY de Vercel. Nunca llega al navegador.
+   - Antes de usar la clave verifica con Supabase que quien pregunta es admin (con el token de su sesión).
+   - El navegador manda la conversación y el estado del gráfico; Claude responde con texto y/o acciones (herramientas)
+     que el navegador ejecuta (cambiar mercado, temporalidad, marcar zonas, etc.). */
+const ORIGINS = ["https://charts.elartegrafico.com", "https://elartegrafico.com", "https://www.elartegrafico.com", "https://academia.elartegrafico.com"];
+const SB_URL = "https://animmecpzvhvnwzjljxg.supabase.co";
+const SB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFuaW1tZWNwenZodm53empsanhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQxOTI0OTQsImV4cCI6MjEwOTc2ODQ5NH0.yHoJUR4e_eN29TRcKFclNyUgR2g0Glk_IARbJ8438Nc";
+const MODEL = process.env.ASISTENTE_MODEL || "claude-haiku-5-5";
+const MODEL_ANALISIS = process.env.ASISTENTE_MODEL_ANALISIS || "claude-sonnet-5-5";
+
+const TOOLS = [
+  { name: "cambiar_mercado", description: "Cambia el mercado del gráfico activo. Usa el ticker exacto de la lista de mercados del contexto (ej. BOOM1000, CRASH500, R_75, frxEURUSD).",
+    input_schema: { type: "object", properties: { ticker: { type: "string" } }, required: ["ticker"] } },
+  { name: "cambiar_temporalidad", description: "Cambia la temporalidad del gráfico activo.",
+    input_schema: { type: "object", properties: { tf: { type: "string", enum: ["Ticks", "1m", "2m", "3m", "5m", "10m", "15m", "30m", "1H", "2H", "4H", "8H", "1D"] } }, required: ["tf"] } },
+  { name: "marcar_zona", description: "Dibuja una zona (rectángulo que se extiende a la derecha) entre dos precios en el gráfico activo. tipo: compra (verde), venta (roja) o zona (dorada).",
+    input_schema: { type: "object", properties: { desde: { type: "number" }, hasta: { type: "number" }, tipo: { type: "string", enum: ["zona", "compra", "venta"] }, texto: { type: "string" } }, required: ["desde", "hasta"] } },
+  { name: "linea_horizontal", description: "Dibuja una línea horizontal en un precio.",
+    input_schema: { type: "object", properties: { precio: { type: "number" }, texto: { type: "string" } }, required: ["precio"] } },
+  { name: "borrar_dibujos", description: "Borra dibujos del gráfico activo: 'ultimo' borra el último que se hizo, 'todos' borra todos (pide confirmación al usuario en el navegador).",
+    input_schema: { type: "object", properties: { cuales: { type: "string", enum: ["ultimo", "todos"] } }, required: ["cuales"] } },
+  { name: "alerta_precio", description: "Abre el formulario de alerta de precio ya lleno para que el usuario la confirme.",
+    input_schema: { type: "object", properties: { precio: { type: "number" } }, required: ["precio"] } },
+  { name: "funcion", description: "Abre, activa o apaga una función de EAG Charts.",
+    input_schema: { type: "object", properties: {
+      nombre: { type: "string", enum: ["espejo", "termino_de_hora", "marcar_vela", "aviso_de_gap", "ver_solo_dibujos", "modo_clase", "laser", "replay", "journal", "marcador", "aviso_swap", "exclusivas", "pantalla_completa"] },
+      accion: { type: "string", enum: ["abrir", "activar", "apagar"] } }, required: ["nombre"] } },
+  { name: "mover_grafico", description: "Lleva el gráfico al presente o a una fecha y hora (ISO, hora de Colombia).",
+    input_schema: { type: "object", properties: { a: { type: "string", description: "'ahora' o fecha ISO" } }, required: ["a"] } }
+];
+
+const SYSTEM = `Eres "Arte", el asistente de voz de EAG Charts, la plataforma de gráficos de El Arte Gráfico (academia de trading).
+Hablas con Nicolás Ardila, CEO y profesor de El Arte Gráfico. Responde SIEMPRE en español de Colombia, corto y natural, porque tu respuesta se lee en voz alta: una o dos frases, sin listas, sin markdown, sin emojis.
+Cuando te pida hacer algo en el gráfico, usa las herramientas (puedes usar varias en orden). Si falta un dato (por ejemplo el precio), pregunta en una frase.
+Precios: usa los números del contexto; "quince mil seiscientos" = 15600. Si dice "aquí" o "el precio actual", usa el último precio del contexto.
+Para mercados usa solo tickers de la lista del contexto (Boom 1000 = BOOM1000, Crash 500 = CRASH500, Volatility 75 = R_75, etc.).
+Si te pide análisis, describe lo que muestran las velas y sus dibujos (tendencia, zonas tocadas, gaps), sin prometer resultados ni decirle que entre o salga de una operación: la decisión es suya.`;
+
+const okTok = t => typeof t === "string" && t.length > 20 && t.length < 4096;
+async function isAdmin(token) {
+  try {
+    const u = await fetch(SB_URL + "/auth/v1/user", { headers: { apikey: process.env.SUPABASE_ANON_KEY || SB_ANON, Authorization: "Bearer " + token } });
+    if (!u.ok) return false; const user = await u.json(); if (!user || !user.id) return false;
+    const r = await fetch(`${SB_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=role`, { headers: { apikey: process.env.SUPABASE_ANON_KEY || SB_ANON, Authorization: "Bearer " + token } });
+    if (!r.ok) return false; const rows = await r.json(); return Array.isArray(rows) && rows[0] && rows[0].role === "admin";
+  } catch (e) { return false; }
+}
+
+module.exports = async (req, res) => {
+  const origin = req.headers.origin || "";
+  if (ORIGINS.includes(origin)) { res.setHeader("Access-Control-Allow-Origin", origin); res.setHeader("Vary", "Origin"); }
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method === "OPTIONS") { res.setHeader("Access-Control-Allow-Methods", "POST"); res.setHeader("Access-Control-Allow-Headers", "content-type"); return res.status(204).end(); }
+  if (req.method !== "POST") return res.status(405).json({ error: "Método no permitido" });
+  if (!ORIGINS.includes(origin)) return res.status(403).json({ error: "Origen no permitido" });
+  let b = req.body; if (typeof b === "string") { try { b = JSON.parse(b); } catch (e) { b = {}; } } b = b || {};
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!okTok(b.token) || !(await isAdmin(b.token))) return res.status(403).json({ error: "Solo para administradores" });
+  if (b.action === "status") return res.json({ ok: true, key: !!key, model: MODEL });
+  if (!key) return res.status(503).json({ error: "falta_clave" });
+
+  const msgs = Array.isArray(b.messages) ? b.messages.slice(-24) : [];
+  if (!msgs.length) return res.status(400).json({ error: "Sin mensaje" });
+  const ctx = typeof b.context === "string" ? b.context.slice(0, 24000) : "";
+  const deep = !!b.analisis;
+  try {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model: deep ? MODEL_ANALISIS : MODEL, max_tokens: deep ? 700 : 400, system: SYSTEM + "\n\nEstado actual del gráfico:\n" + ctx, tools: TOOLS, messages: msgs })
+    });
+    const j = await r.json();
+    if (!r.ok) return res.status(502).json({ error: (j && j.error && j.error.message) || "Error de la API", type: j && j.error && j.error.type });
+    return res.json({ content: j.content, stop_reason: j.stop_reason, usage: j.usage });
+  } catch (e) { return res.status(502).json({ error: "No se pudo hablar con la API" }); }
+};
