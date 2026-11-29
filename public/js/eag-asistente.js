@@ -30,6 +30,23 @@ function startWake(){if(!SR||!cfg().oye||wake||listening||document.hidden)return
   wake.onend=()=>{wake=null;setTimeout(startWake,600)};wake.onerror=()=>{};wake.start();paintBtn()}catch(e){wake=null}}
 function stopWake(){if(wake){const w=wake;wake=null;w.onend=null;try{w.stop()}catch(e){}}paintBtn()}
 
+/* ---------- lo que se ve en pantalla (para tocar cualquier botón como lo harías tú) ---------- */
+let UI=new Map(),uiSeq=0;
+/* nunca se tocan solos: operar, pagar, borrar, salir… (si se piden, se confirma o se rechaza) */
+const DANGER=/cerrar sesi|salir de la cuenta|eliminar|borrar todo|borrar todos|comprar|vender|\bbuy\b|\bsell\b|operar ya|abrir operaci|cerrar operaci|cerrar todas|enviar orden|pagar|suscrib|depositar|retirar|restaurar apariencia|desconectar/i;
+const vis=e=>{if(!e.isConnected)return false;const r=e.getBoundingClientRect();if(r.width<4||r.height<4||r.bottom<0||r.right<0||r.top>innerHeight||r.left>innerWidth)return false;const cs=getComputedStyle(e);return cs.visibility!=="hidden"&&cs.display!=="none"&&+cs.opacity>0.05&&!!e.offsetParent};
+const labelOf=e=>{let t=e.getAttribute("aria-label")||e.getAttribute("title")||"";const tx=(e.innerText||e.value||"").replace(/\s+/g," ").trim();if(!t||t.length<3)t=tx||t;else if(tx&&tx.length<30&&!t.includes(tx))t=tx+" — "+t;
+  if(!t&&e.dataset){const d=Object.entries(e.dataset).map(([k,v])=>k+"="+v).join(" ");t=d}return t.slice(0,70)};
+function scanUI(){const out=[];const seen=new Set();
+  document.querySelectorAll('button,[role="button"],a[href],input,select,textarea,[data-t],[data-k],[data-cat],[data-a],.tfr,label.ci-sw,.ex-c').forEach(e=>{
+    if(seen.has(e)||e.closest(".ar-pan,.ar-btn,.ar-bub")||e.closest(".trd,.mt5-tb,.mt5-dock,[data-trade]"))return;if(!vis(e))return;if(e.tagName==="INPUT"&&/password|hidden/i.test(e.type))return;
+    seen.add(e);const lb=labelOf(e);if(!lb)return;let id=e.__arId;if(!id||UI.get(id)!==e){id="u"+(++uiSeq);e.__arId=id;UI.set(id,e)}
+    const kind=e.tagName==="INPUT"?(e.type==="checkbox"?`casilla ${e.checked?"marcada":"sin marcar"}`:"campo"):e.tagName==="SELECT"?"lista":e.tagName==="TEXTAREA"?"campo":"";
+    out.push({id,lb,kind,zone:e.closest(".smodal,.pop,.ex-pan,.ci-pan,.mir-win,.socp,.ntp,.tmore,.m5sheet")?"menú abierto":e.closest("#top")?"barra superior":e.closest(".dbar")?"barra de dibujo":e.closest(".wbar")?"barra del gráfico":""})});
+  if(UI.size>1500){UI=new Map([...UI].slice(-600))}
+  return out.slice(0,160)}
+const uiText=L=>L.map(u=>`${u.id}: ${u.lb}${u.kind?" ("+u.kind+")":""}${u.zone?" ["+u.zone+"]":""}`).join("\n");
+
 /* ---------- lo que sabe del gráfico ---------- */
 function context(deep){const P=X.active(),k=P&&P.kc;if(!k)return"";let s="";try{const sy=k.getSymbol(),pe=k.getPeriod(),L=k.chart.getDataList(),lk=L[L.length-1];const pr=sy.pricePrecision||3;const f=v=>(+v).toFixed(pr);
   s+=`Mercado activo: ${sy.name||sy.ticker} (ticker ${sy.ticker}) · temporalidad ${pe.text} · último precio ${lk?f(lk.close):"?"} · hora ${new Date().toLocaleString("es-CO")}\n`;
@@ -40,6 +57,7 @@ function context(deep){const P=X.active(),k=P&&P.kc;if(!k)return"";let s="";try{
   try{const A=cfg().alias||{};const k2=Object.keys(A);if(k2.length)s+="Alias aprendidos (dice → significa): "+k2.map(x=>x+" → "+A[x]).join("; ")+"\n"}catch(e){}
   try{const A=X.settings();if(A.length)s+="Ajustes de Configuración (id = nombre [estado]): "+A.map(x=>`${x.id} = ${x.label} [${x.on?"encendido":"apagado"}]`).join("; ")+"\n"}catch(e){}
   try{s+="Herramientas de dibujo de EAG Charts (clave = nombre): "+window.EAGTools.list().map(t=>t[0]+"="+t[1]).join("; ")+"\n"}catch(e){}
+  try{const U=scanUI();s+="Botones y controles visibles ahora (id: nombre) — con la herramienta tocar puedes usar cualquiera:\n"+uiText(U)+"\n"}catch(e){}
   s+="Mercados disponibles (ticker = nombre): "+X.markets().slice(0,160).map(m=>m.t+"="+m.n).join(", ");return s}
 
 /* ---------- acciones ---------- */
@@ -70,6 +88,13 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
   case"alerta_precio":{X.alert(+a.precio);return`Abrí la alerta en ${a.precio} para que la confirmes.`}
   case"funcion":{const f=FEAT[a.nombre];if(!f)return"Función desconocida.";f(a.accion);return`${a.nombre.replace(/_/g," ")} ${a.accion||"abierto"}.`}
   case"ajuste":{const A=X.settings();const t=A.find(x=>x.id===a.id);if(!t)return"No encontré ese ajuste.";const ok=X.setSetting(a.id,a.encender!==false);return ok?`${t.label}: ${a.encender!==false?"encendido":"apagado"}.`:"No pude cambiar ese ajuste."}
+  case"tocar":{const e=UI.get(a.id);if(!e||!e.isConnected)return"Ese botón ya no está en pantalla. Revisa la lista nueva.";const lb=labelOf(e);
+    if(DANGER.test(lb)&&!confirm(`Arte quiere tocar "${lb}". ¿Lo permites?`))return"El usuario no lo permitió.";
+    const before=new Set(scanUI().map(u=>u.id));try{e.scrollIntoView({block:"nearest"})}catch(x){}e.click();await new Promise(r=>setTimeout(r,450));
+    const now=scanUI(),nu=now.filter(u=>!before.has(u.id));return`Toqué "${lb}".`+(nu.length?"\nApareció en pantalla:\n"+uiText(nu.slice(0,80)):"\nNo apareció nada nuevo.")+(a.ver_todo?"\nPantalla completa ahora:\n"+uiText(now):"")}
+  case"escribir":{const e=UI.get(a.id);if(!e||!e.isConnected||!/^(INPUT|TEXTAREA)$/.test(e.tagName))return"Ese campo no está.";e.focus();e.value=String(a.texto||"");e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));
+    if(a.enter)e.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));await new Promise(r=>setTimeout(r,400));const now=scanUI();return`Escribí "${a.texto}".\nAhora en pantalla:\n`+uiText(now.filter(u=>u.zone==="menú abierto").slice(0,60))}
+  case"cerrar_menus":{document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));document.querySelectorAll(".smodal").forEach(m=>m.remove());return"Cerré los menús."}
   case"vista":{const c=k.chart,bs=c.getBarSpace(),W=(k.el&&k.el.querySelector(".wchart")||{}).clientWidth||c.getSize().width||800,n=+a.cantidad;
     switch(a.accion){case"acercar":c.setBarSpace(Math.min(60,bs*(n>1?n:1.6)));return"Acerqué el gráfico.";case"alejar":c.setBarSpace(Math.max(1,bs/(n>1?n:1.6)));return"Alejé el gráfico.";
       case"izquierda":c.scrollByDistance((n>0?n:40)*bs,300);return`Me moví ${n>0?n:40} velas al pasado.`;case"derecha":c.scrollByDistance(-(n>0?n:40)*bs,300);return`Me moví ${n>0?n:40} velas hacia el presente.`;
@@ -86,7 +111,7 @@ async function ask(q,silent){if(busy)return;busy=true;if(!silent)open();add("yo"
   const deep=/analiza|análisis|qué ves|que ves|cómo ves|como ves|explica|tendencia|qué opinas|que opinas/i.test(q);
   /* el estado actual del gráfico va pegado a tu pedido (solo en este turno) */
   const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido]\n${q}`});let final="";
-  try{for(let step=0;step<5;step++){const j=await call(hist,deep);const C=j.content||[];hist.push({role:"assistant",content:C});
+  try{for(let step=0;step<8;step++){const j=await call(hist,deep);const C=j.content||[];hist.push({role:"assistant",content:C});
       const txt=C.filter(c=>c.type==="text").map(c=>c.text).join(" ").trim();if(txt)final=txt;
       const T=C.filter(c=>c.type==="tool_use");if(!T.length||j.stop_reason!=="tool_use")break;
       const res=[];for(const t of T){const out=await run(t.name,t.input||{});add("acc","⚙ "+out);res.push({type:"tool_result",tool_use_id:t.id,content:out})}

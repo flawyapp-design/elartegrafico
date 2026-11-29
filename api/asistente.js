@@ -36,6 +36,11 @@ const TOOLS = [
       accion: { type: "string", enum: ["abrir", "activar", "apagar"] } }, required: ["nombre"] } },
   { name: "ajuste", description: "Prende o apaga cualquier ajuste de Configuración de EAG Charts (soportes y resistencias automáticos, cuenta regresiva, cuadrícula, volumen, nombre del mercado, barra de dibujo a la derecha, etc.). Usa el id exacto de 'Ajustes de Configuración' del estado del gráfico.",
     input_schema: { type: "object", properties: { id: { type: "string" }, encender: { type: "boolean" } }, required: ["id", "encender"] } },
+  { name: "tocar", description: "Toca cualquier botón o control visible de la pantalla por su id (lista 'Botones y controles visibles' del estado, o la que devuelve una acción anterior). Úsalo para todo lo que no tenga una herramienta propia: abrir menús, indicadores, diseños, replay, chat, temas, etc. Después de tocar, te digo qué apareció nuevo para que sigas (por ejemplo, abrir un menú y luego tocar la opción). ver_todo=true si necesitas la lista completa otra vez.",
+    input_schema: { type: "object", properties: { id: { type: "string" }, ver_todo: { type: "boolean" } }, required: ["id"] } },
+  { name: "escribir", description: "Escribe en un campo visible (por ejemplo el buscador de indicadores o de mercados). enter=true para confirmar.",
+    input_schema: { type: "object", properties: { id: { type: "string" }, texto: { type: "string" }, enter: { type: "boolean" } }, required: ["id", "texto"] } },
+  { name: "cerrar_menus", description: "Cierra los menús o ventanas abiertos (como presionar Esc).", input_schema: { type: "object", properties: {} } },
   { name: "vista", description: "Controla la vista del gráfico activo: acercar (zoom in), alejar (zoom out), izquierda (ir al pasado), derecha (ir al presente), ultimas (mostrar las últimas N velas), ajustar (escala automática del precio), lupa (el usuario encierra con un recuadro la parte a ampliar). cantidad: para acercar/alejar es el factor (1.5 por defecto, 'mucho' = 3); para izquierda/derecha y ultimas es el número de velas.",
     input_schema: { type: "object", properties: { accion: { type: "string", enum: ["acercar", "alejar", "izquierda", "derecha", "ultimas", "ajustar", "lupa"] }, cantidad: { type: "number" } }, required: ["accion"] } },
   { name: "mover_grafico", description: "Lleva el gráfico al presente o a una fecha y hora (ISO, hora de Colombia).",
@@ -48,6 +53,7 @@ Cuando te pida hacer algo en el gráfico, usa las herramientas (puedes usar vari
 Precios: usa los números del contexto; "quince mil seiscientos" = 15600. Si dice "aquí" o "el precio actual", usa el último precio del contexto.
 Conoces TODAS las herramientas de dibujo de EAG Charts: su lista (clave = nombre) viene en el estado del gráfico. "Nuestra zona de compra" es eagBuyZone y "zona de venta" es eagSellZone. Si pide una herramienta con precios, usa "dibujar"; si no da precios, usa "usar_herramienta" para que él la dibuje.
 Todos los interruptores de Configuración (ej. "Soportes y resistencias automáticos") vienen en el estado del gráfico con su id y si están encendidos: usa la herramienta "ajuste" para prenderlos o apagarlos. Nunca digas que no existe una función sin revisar esa lista, las herramientas de dibujo y las funciones propias.
+Si no hay una herramienta específica para lo que pide, busca el botón en la lista de controles visibles y usa "tocar" (y "escribir" para buscadores); puedes encadenar varios pasos: abrir menú → tocar opción. Prefiere las herramientas específicas cuando existan (mercado, temporalidad, dibujar, vista, ajuste). Nunca toques nada de operar, comprar, vender, pagar, borrar todo ni cerrar sesión salvo que él lo pida explícitamente.
 Para acercar, alejar, desplazar el gráfico o ver X velas usa la herramienta "vista" (nunca digas que no puedes hacer zoom).
 Funciones propias de EAG Charts (herramienta "funcion"): Modo espejo, Término de hora, Marcar vela, Aviso de gap, Ver solo dibujos, Modo Clase, Láser, Replay, Journal, Marcador, Aviso de swap.
 Formas cortas que usa Nicolás (entiéndelas siempre): B o b = Boom y C o c = Crash seguidos del número: "b1000", "b1k", "boom mil" = BOOM1000; "c6", "c600" = CRASH600; "c5" = CRASH500; "b3", "b300" = BOOM300N; "c3" = CRASH300N (los de 300 terminan en N); "b9" = BOOM900. "v75" = Volatility 75 (R_75), "v75 1s" = Volatility 75 (1s) (1HZ75V). Temporalidades: "m1/m5/m15/m30" = 1m/5m/15m/30m, "h1/h4" = 1H/4H, "diario" = 1D. Si entiendes una forma corta nueva, usa la herramienta aprender_alias para recordarla. Revisa también los "Alias aprendidos" del estado del gráfico.
@@ -86,7 +92,10 @@ module.exports = async (req, res) => {
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: deep ? MODEL_ANALISIS : MODEL, max_tokens: deep ? 700 : 400, system: SYSTEM, tools: TOOLS, messages: msgs })
+      body: JSON.stringify({ model: deep ? MODEL_ANALISIS : MODEL, max_tokens: deep ? 700 : 500,
+        /* las instrucciones y las herramientas no cambian: con caché salen mucho más baratas en cada orden */
+        system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+        tools: TOOLS.map((t, i) => i === TOOLS.length - 1 ? Object.assign({}, t, { cache_control: { type: "ephemeral" } }) : t), messages: msgs })
     });
     const j = await r.json();
     if (!r.ok) return res.status(502).json({ error: (j && j.error && j.error.message) || "Error de la API", type: j && j.error && j.error.type });
