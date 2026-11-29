@@ -1112,7 +1112,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
         boxDrag=BOX.test(e.overlay.name)?boxHit(e):null;
         /* arrastrar DENTRO de una zona que no está seleccionada mueve el gráfico (como en TradingView las zonas grandes no estorban);
            para mover la zona: tócala primero (queda seleccionada) o tómala de sus bordes o puntos */
-        if(boxDrag&&boxDrag.m==="move"&&!SELBOX.has(e.overlay.id)){boxDrag.m="pan";boxDrag.px=e.x;chartEl.classList.remove("ovdrag")}
+        if(boxDrag&&boxDrag.m==="move"&&!SELBOX.has(e.overlay.id)&&!o.boxDirect){boxDrag.m="pan";boxDrag.px=e.x;chartEl.classList.remove("ovdrag")}
         return false},
       onPressedMoving:e=>boxDragMove(e),
       onPressedMoveEnd:e=>{movingOv=false;chartEl.classList.remove("ovdrag");

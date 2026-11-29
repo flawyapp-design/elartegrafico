@@ -736,7 +736,7 @@ function start(){
     /* va junto al menú de temporalidades para que ese menú salga por encima de la ventana */
     (pop.parentNode||document.body).appendChild(w);
     if(SAVE.mirClean===true)w.classList.add("clean");
-    const kc=window.EAGWidget({container:w.querySelector(".kc"),getClean:()=>SAVE.mirClean===true,symbol:findInfo(sy),
+    const kc=window.EAGWidget({container:w.querySelector(".kc"),getClean:()=>SAVE.mirClean===true,symbol:findInfo(sy),boxDirect:true,
       seed:(s2,p2)=>{try{const M=P0.kc;if(M.getSymbol().ticker===s2.ticker&&M.getPeriod().text===p2.text)return M.rawData()}catch(e){}return null},
       onTFClick:a=>{const P={kc:MIR&&MIR.kc};if(!P.kc)return;pop.hidden||pop.dataset.for!=="tf"?openTF(P,a):closePop()},onPickTF:t=>{try{MIR.kc.setPeriod(perOf(t))}catch(e){}},period:perFind(tf),datafeed:Datafeed(),theme:CF().theme,timezone:TZ,magnet:SAVE.magnet,
       getFavTF:()=>SAVE.tfFav,drawTfOnly:()=>!!SAVE.cfg.drawTf,getToolStyle:n=>(SAVE.toolStyles||{})[n],
