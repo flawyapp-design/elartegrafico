@@ -179,8 +179,8 @@ function registerAll(){
   /* Posición larga (compra) y corta (venta), como TradingView: un clic pone la entrada; stop y objetivo salen solos y se arrastran */
   const posFig=side=>({overlay,coordinates,precision})=>{
     if(coordinates.length<3)return[];
-    const p=overlay.points,pp=(precision&&precision.price)||3,e=coordinates[0],s=coordinates[1],t=coordinates[2];
-    const x1=Math.min(e.x,s.x,t.x),x2=Math.max(e.x,s.x,t.x),w=Math.max(x2-x1,30);
+    const p=overlay.points,pp=(precision&&precision.price)||3,e=coordinates[0],s=coordinates[1],t=coordinates[2],r=coordinates[3];
+    const xs=coordinates.map(c=>c.x),x1=Math.min(...xs),x2=Math.max(...xs),w=Math.max(x2-x1,30);
     const ev=p[0].value,sv=p[1].value,tv=p[2].value,risk=Math.abs(ev-sv),rew=Math.abs(tv-ev);
     const ex=overlay.extendData||{},cu=ex.up||"#089981",cd=ex.dn||"#f23645";
     const pct=v=>(v/ev*100).toFixed(2)+"%";
@@ -195,7 +195,14 @@ function registerAll(){
       ...(fo?[lab(cx,t.y+(t.y<e.y?-11:11),`Objetivo ${fmt(tv,pp)} · ${fmt(rew,pp)} pts (${pct(rew)})`,cu),
       lab(cx,s.y+(s.y<e.y?-11:11),`Stop ${fmt(sv,pp)} · ${fmt(risk,pp)} pts (${pct(risk)})`,cd),
       lab(cx,e.y,`${side==="long"?"▲ Compra":"▼ Venta"} ${fmt(ev,pp)} · R:B 1:${risk?(rew/risk).toFixed(2):"—"}${okDir?"":" ⚠"}${(l=>l?" · "+l:"")(lotOf(overlay.id,ev,sv))}`,"#2a2d35")]:[])]};
-  ["eagLong","eagShort"].forEach(n=>KC.registerOverlay({name:n,totalStep:2,needDefaultPointFigure:true,needDefaultXAxisFigure:true,needDefaultYAxisFigure:true,createPointFigures:posFig(n==="eagLong"?"long":"short")}));
+  /* puntos para mover la posición: entrada (mueve el precio de entrada y el borde izquierdo), stop, objetivo y el borde derecho (ancho).
+     El stop y el objetivo se quedan en el borde izquierdo y el borde derecho siempre a la altura de la entrada. */
+  const cpX=(d,s)=>{if(s.timestamp!=null)d.timestamp=s.timestamp;else delete d.timestamp;if(s.dataIndex!=null)d.dataIndex=s.dataIndex;else delete d.dataIndex};
+  const posMove=({points,performPointIndex:i,performPoint:pp})=>{if(!points||points.length<4||i==null||!pp)return;
+    if(i===0){points[3].value=pp.value;cpX(points[1],pp);cpX(points[2],pp)}
+    else if(i===1||i===2)cpX(points[i],points[0]);
+    else if(i===3)points[3].value=points[0].value};
+  ["eagLong","eagShort"].forEach(n=>KC.registerOverlay({name:n,totalStep:2,needDefaultPointFigure:true,needDefaultXAxisFigure:true,needDefaultYAxisFigure:true,createPointFigures:posFig(n==="eagLong"?"long":"short"),performEventPressedMove:posMove}));
   /* línea de alerta (solo se muestra; se maneja desde el panel de alertas) */
   KC.registerOverlay({name:"eagAlert",totalStep:2,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:true,lock:true,
     createPointFigures:({overlay,coordinates,bounding})=>{const c=coordinates[0];if(!c)return[];const ex=overlay.extendData||{};const col="#ff9800";
@@ -1169,7 +1176,8 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   function makeOverlay(def,drawing){
     if(!drawing&&BOX.test(def.name)&&def.points&&def.points.length===2)def=Object.assign({},def,{points:boxPts(def.points[0],def.points[1]).map(p=>({timestamp:p.timestamp,value:p.value}))});
     /* las líneas de Término de hora borran velas con recuadros del color del fondo: van DEBAJO de los demás dibujos para no taparlos */
-    const id=chart.createOverlay({zLevel:def.name==="eagClose"?-10:def.name==="eagCandleMark"?-5:0,name:def.name,points:def.points,styles:withPt(def),extendData:def.extendData,lock:!!def.lock,visible:!hidden&&tfOk(def),mode:NOMAG.test(def.name)?"normal":magnet,
+    if(/^eag(Long|Short)$/.test(def.name)&&def.points&&def.points.length===3)def=Object.assign({},def,{points:posPts4(def.points)});
+    const id=chart.createOverlay({zLevel:def.name==="eagClose"?-10:def.name==="eagCandleMark"?-5:0,name:def.name,points:futPts(def.points),styles:withPt(def),extendData:def.extendData,lock:!!def.lock,visible:!hidden&&tfOk(def),mode:NOMAG.test(def.name)?"normal":magnet,
       onDrawEnd:e=>{drawingId=null;hideFin();dbar.querySelectorAll(".dt").forEach(b=>b.classList.remove("act"));setTimeout(syncPan,0);
         if((e.overlay.name==="eagLong"||e.overlay.name==="eagShort")&&e.overlay.points.length<3)autoPos(e.overlay);
         if(BOX.test(e.overlay.name)&&e.overlay.points.length<8&&e.overlay.points.length>=2){const ps=e.overlay.points;chart.overrideOverlay({id:e.overlay.id,points:boxPts({timestamp:tsOf(ps[0]),dataIndex:ps[0].dataIndex,value:ps[0].value},{timestamp:tsOf(ps[1]),dataIndex:ps[1].dataIndex,value:ps[1].value})})}
@@ -1243,6 +1251,14 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     const add=arr.filter(d=>d&&d.name&&Array.isArray(d.points)&&d.points.every(p=>p&&p.timestamp)).map(d=>Object.assign(JSON.parse(JSON.stringify(d)),{lock:false,at:Date.now()}));if(!add.length)return 0;
     const ns=JSON.stringify(mine.concat(add));hist.push(snap);fut=[];applySnap(ns);return add.length}
   /* stop y objetivo automáticos (1:2) según el rango reciente del gráfico */
+  /* puntos en el FUTURO (a la derecha de la última vela): la librería pega cualquier hora futura a la última vela,
+     así que se le pasa el número de vela en vez de la hora (al guardar se vuelve a guardar la hora, con tsOf) */
+  function futPts(P){const L=chart.getDataList();if(!L.length||!Array.isArray(P))return P;const tn=L[L.length-1].timestamp;
+    return P.map(p=>{if(!p||!okT(p.timestamp)||p.timestamp<=tn)return p;const fi=fiOfTs(L,p.timestamp);return fi==null?p:{dataIndex:Math.round(fi),value:p.value}})}
+  /* al cargar velas viejas cambia la numeración: se vuelven a ubicar los puntos del futuro desde su hora guardada */
+  let fpKey="";function refitFuture(){try{const L=chart.getDataList();if(!L.length)return;const k=L[0].timestamp+"|"+L.length;if(k===fpKey)return;const first=!fpKey;fpKey=k;if(first)return;
+    const tn=L[L.length-1].timestamp;ovs.forEach((v,id)=>{if(!v.done||!v.points||!v.points.some(p=>okT(p.timestamp)&&p.timestamp>tn))return;try{chart.overrideOverlay({id,points:futPts(v.points)})}catch(e){}})}catch(e){}}
+  try{chart.subscribeAction("onVisibleRangeChange",()=>refitFuture())}catch(e){}
   /* tiempo de un punto aunque esté antes de la primera vela o después de la última */
   function tsOf(p){if(p.timestamp)return p.timestamp;const L=chart.getDataList(),ms=msOf(per);if(!L.length)return Date.now();
     const i=p.dataIndex!=null?p.dataIndex:L.length-1;if(i<0)return L[0].timestamp+i*ms;if(i>L.length-1)return L[L.length-1].timestamp+(i-(L.length-1))*ms;return L[i].timestamp}
@@ -1253,8 +1269,12 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     if(!isFinite(hi)){hi=p0.value*1.002;lo=p0.value*.998}
     const d=Math.max((hi-lo)*.1,Math.abs(p0.value)*.0003),long=ov.name==="eagLong";
     const bars=Math.max(8,Math.round((vr.to-vr.from)*.16)),t0=tsOf(p0),ts=t0+bars*msOf(per);
-    const pts=[{timestamp:t0,value:p0.value},{timestamp:ts,value:long?p0.value-d:p0.value+d},{timestamp:ts,value:long?p0.value+2*d:p0.value-2*d}];
-    chart.overrideOverlay({id:ov.id,points:pts})}
+    /* 4 puntos: entrada (izquierda), stop y objetivo (a la izquierda, como en TradingView) y el borde derecho (ancho) */
+    const pts=[{timestamp:t0,value:p0.value},{timestamp:t0,value:long?p0.value-d:p0.value+d},{timestamp:t0,value:long?p0.value+2*d:p0.value-2*d},{timestamp:ts,value:p0.value}];
+    chart.overrideOverlay({id:ov.id,points:futPts(pts)})}
+  /* posiciones guardadas antes con 3 puntos (stop y objetivo a la derecha) → 4 puntos con el borde derecho aparte */
+  function posPts4(P){const a=P[0],r=[P[1],P[2]].reduce((m,q)=>(q.timestamp||0)>(m.timestamp||0)?q:m,P[1]);
+    return[{timestamp:a.timestamp,value:a.value},{timestamp:a.timestamp,value:P[1].value},{timestamp:a.timestamp,value:P[2].value},{timestamp:Math.max(r.timestamp||0,a.timestamp),value:a.value}]}
   function capture(ov){const v=ovs.get(ov.id);if(!v)return;if(!v.done&&!v.ctf)v.ctf=curTf();if(!v.done&&!v.tfv&&o.drawTfOnly&&o.drawTfOnly())v.tfv=[curTf()];v.points=(ov.points||[]).map(p=>({timestamp:tsOf(p),value:p.value}));v.done=true;v.lock=!!ov.lock;persist()}
   /* guardado por mercado (todas las temporalidades), como en TradingView */
   /* deshacer / rehacer: historial de los dibujos de este mercado */
