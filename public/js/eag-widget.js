@@ -1917,11 +1917,11 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
      Eje del tiempo, leyenda, textos dentro del gráfico y botones quedan siempre igual, así el diseño no se desarma. */
   function applyStyles(){const f=fz(),t={size:f},B=11,tb={size:B};axW=axWidth(f);chart.setStyles(deep(deep(themeStyles(theme==="light",theme==="eag"),extra),{yAxis:{type:axisType,tickText:t,size:axW},xAxis:{tickText:tb,size:"auto"},
     crosshair:{horizontal:{text:t},vertical:{text:tb}},indicator:{tooltip:{text:{size:B},icons:[["eye","◉","Ocultar"],["cfg","⚙","Configurar"],["del","✕","Quitar"]].map(([id,icon],k)=>({id,icon,position:"middle",marginLeft:k?2:6,marginTop:3,marginRight:k===2?6:0,marginBottom:0,
-      paddingLeft:4,paddingTop:2,paddingRight:4,paddingBottom:2,size:B+2,fontFamily:"Inter,system-ui,sans-serif",color:"rgba(150,160,180,.75)",activeColor:id==="del"?"#f23645":"#e2b55c",backgroundColor:"rgba(0,0,0,0)",activeBackgroundColor:"rgba(128,128,128,.18)"}))}},overlay:{text:{size:B+1},rectText:{size:B}},
+      paddingLeft:4,paddingTop:2,paddingRight:4,paddingBottom:2,size:B+2,fontFamily:"Inter,system-ui,sans-serif",color:"rgba(150,160,180,.75)",activeColor:id==="del"?"#f23645":"#4d8bff",backgroundColor:"rgba(0,0,0,0)",activeBackgroundColor:"rgba(128,128,128,.18)"}))}},overlay:{text:{size:B+1},rectText:{size:B}},
     candle:{priceMark:{last:{text:{size:f,show:false}},high:{textSize:10},low:{textSize:10}},tooltip:{showRule:"always",showType:"standard",custom:legend(),text:{size:B+1,marginLeft:10,marginTop:8,marginRight:10},
       /* ojito al lado del nombre del mercado: oculta/muestra las velas */
       icons:[{id:"ceye",icon:"◉",position:"left",marginLeft:10,marginTop:7,marginRight:0,marginBottom:0,paddingLeft:4,paddingTop:2,paddingRight:4,paddingBottom:2,size:B+3,fontFamily:"Inter,system-ui,sans-serif",
-        color:hideC?"#e2b55c":"rgba(150,160,180,.8)",activeColor:"#e2b55c",backgroundColor:hideC?"rgba(226,181,92,.14)":"rgba(0,0,0,0)",activeBackgroundColor:"rgba(128,128,128,.18)"}]}}}));
+        color:hideC?"#4d8bff":"rgba(150,160,180,.8)",activeColor:"#4d8bff",backgroundColor:hideC?"rgba(77,139,255,.14)":"rgba(0,0,0,0)",activeBackgroundColor:"rgba(128,128,128,.18)"}]}}}));
     /* gráfico de ticks: línea (cada punto es un tick) */
     if(isTk()){const lc="#2962ff";chart.setStyles({candle:{type:"area",area:{lineSize:1.6,lineColor:lc,smooth:false,value:"close",backgroundColor:[{offset:0,color:"rgba(41,98,255,0.16)"},{offset:1,color:"rgba(41,98,255,0.01)"}]},
       priceMark:{high:{show:false},low:{show:false}},tooltip:{showRule:"none"}}})}

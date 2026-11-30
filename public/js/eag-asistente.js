@@ -205,13 +205,13 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
     const drift=[];for(let j=1;j<S.length;j++){const a0=S[j-1].i+1,b0=S[j].i-1;if(b0>a0)drift.push((L[b0].close-L[a0].open)/(b0-a0+1))}
     const n=Math.max(1,Math.min(30,Math.round(a.lista||8)));
     if(a.dibujar){try{const k=X.active().kc;if(k.getSymbol().ticker===tk){k.listOv().filter(d=>d.extendData&&d.extendData.spk).forEach(d=>k.removeOvId(d.id));
-      k.importDrawings(S.slice(-60).map(x=>({name:up?"arrowMarkUp":"arrowMarkDown",points:[{timestamp:x.t,value:up?x.from:x.from}],styles:{polygon:{color:"#f5c24b",borderColor:"#f5c24b"}},extendData:{spk:1}})))}}catch(e){}}
+      k.importDrawings(S.slice(-60).map(x=>({name:up?"arrowMarkUp":"arrowMarkDown",points:[{timestamp:x.t,value:up?x.from:x.from}],styles:{polygon:{color:"#4d8bff",borderColor:"#4d8bff"}},extendData:{spk:1}})))}}catch(e){}}
     return`${tk} en ${tf}, ${L.length} velas (${dhm(L[0].timestamp)} → ${hm(last.timestamp)}). Spikes ${up?"hacia arriba":"hacia abajo"} (umbral ${F(thr)} pts):\n`+
       `Total: ${S.length} · tamaño promedio ${F(avg(sz))} · mediana ${F(med(sz))} · el más grande ${F(big.sz)} a las ${dhm(big.t)}\n`+
       (iv.length?`Cada cuánto: promedio ${avg(iv).toFixed(1)} velas (${Math.round(avg(iv)*gms/60000)} min) · mín ${Math.min(...iv)} · máx ${Math.max(...iv)} velas\n`:"")+
       `Último spike: ${dhm(ls.t)}, de ${F(ls.from)} a ${F(ls.ext)} = ${F(ls.sz)} pts · hace ${L.length-1-ls.i} velas (${Math.round((Date.now()-ls.t)/60000)} min)\n`+
       (drift.length?`Entre spikes el precio ${avg(drift)<0?"baja":"sube"} en promedio ${F(Math.abs(avg(drift)))} pts por vela\n`:"")+
-      `Últimos ${Math.min(n,S.length)}: `+S.slice(-n).reverse().map(x=>`${dhm(x.t)} ${F(x.sz)}`).join(" · ")+(a.dibujar?"\nLos marqué con flechas doradas.":"")}
+      `Últimos ${Math.min(n,S.length)}: `+S.slice(-n).reverse().map(x=>`${dhm(x.t)} ${F(x.sz)}`).join(" · ")+(a.dibujar?"\nLos marqué con flechas azules.":"")}
   case"estadisticas":{const tk=String(a.mercado||curTk()||"").toUpperCase(),tf=tfKey(a.temporalidad)||(X.active().kc.getPeriod().text)||"5m";const L=await velas(tk,tf,a.velas||100);if(L.length<15)return"Sin velas suficientes.";
     const P=precOf(tk,L),F=v=>(+v).toFixed(P);let hi=L[0],lo=L[0];L.forEach(c=>{if(c.high>hi.high)hi=c;if(c.low<lo.low)lo=c});const px=L[L.length-1].close,R=hi.high-lo.low;
     const bull=L.filter(c=>c.close>=c.open).length;

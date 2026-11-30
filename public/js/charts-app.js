@@ -755,7 +755,7 @@ function start(){
   async function mirSetZone(z,fit){if(!MIR)return;MIR.zone=z;window.__mz=z;mirTx();
     /* el espejo carga SOLO las velas de tu zona (con un margen): cambiar de temporalidad es un pedido pequeño y la zona queda siempre encuadrada */
     try{MIR.kc.setRange({t0:z.t0,t1:z.t1})}catch(e){}
-    MIR.kc.setGuest({z:[{name:"eagRect",points:[{timestamp:z.t0,value:z.hi},{timestamp:z.t1,value:z.lo}],extendData:{fill:"rgba(226,181,92,.06)",noAxis:true,noEv:true},styles:{rect:{color:"rgba(226,181,92,.06)",borderColor:"rgba(226,181,92,.7)",borderStyle:"dashed"}}}]},"mirZ");
+    MIR.kc.setGuest({z:[{name:"eagRect",points:[{timestamp:z.t0,value:z.hi},{timestamp:z.t1,value:z.lo}],extendData:{fill:"rgba(77,139,255,.06)",noAxis:true,noEv:true},styles:{rect:{color:"rgba(77,139,255,.06)",borderColor:"rgba(77,139,255,.7)",borderStyle:"dashed"}}}]},"mirZ");
     MIR.lv={lo:z.lo,hi:z.hi,src:"zona"};mirTouches(true);mirPaintBtns();mirGhost(true)}
   function mirOff(){if(MPICK){try{MPICK.kc.cancelPick()}catch(e){}MPICK=null}
     /* al salir, nada puede quedar "enganchado" en los gráficos: selección de zona, marcar vela, término de hora */
@@ -846,7 +846,7 @@ function start(){
       const f=t=>new Date(t).toLocaleDateString("es-CO",{day:"numeric",month:"short"})+(/[mH]$/.test(pt)?" "+new Date(t).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}):"");
       const sp=MIR.w.querySelector("[data-rng]");if(sp&&a&&b&&MIR.rk!==a.timestamp+"|"+b.timestamp+pt&&(MIR.rk=a.timestamp+"|"+b.timestamp+pt))sp.textContent=`Pasado · ${f(a.timestamp)} – ${f(b.timestamp)}${MIR.ownTf?" · "+pt:""}`}catch(e){}
     /* separador entre la zona del pasado y el pedacito del presente */
-    try{const cut=MIR.kc.rangeCut&&MIR.kc.rangeCut();if(cut!==MIR.cutv){MIR.cutv=cut;MIR.kc.setGuest(cut?{c:[{name:"verticalStraightLine",points:[{timestamp:cut,value:0}],styles:{line:{color:"rgba(226,181,92,.55)",size:1,style:"dashed",dashedValue:[6,4]}},extendData:{lbl:{t:"⋯ ahora",c:"#e2b55c",s:10}},lock:true}]}:{},"mirCut")}}catch(e){}
+    try{const cut=MIR.kc.rangeCut&&MIR.kc.rangeCut();if(cut!==MIR.cutv){MIR.cutv=cut;MIR.kc.setGuest(cut?{c:[{name:"verticalStraightLine",points:[{timestamp:cut,value:0}],styles:{line:{color:"rgba(77,139,255,.55)",size:1,style:"dashed",dashedValue:[6,4]}},extendData:{lbl:{t:"⋯ ahora",c:"#4d8bff",s:10}},lock:true}]}:{},"mirCut")}}catch(e){}
     /* precio actual del mercado (del gráfico grande) como línea en el espejo, aunque el espejo esté en el pasado */
     try{const ML=M.kc.chart.getDataList(),lk=ML[ML.length-1],ch=MIR.kc.chart,KL=ch.getDataList();if(lk&&KL.length){const col=lk.close>=lk.open?"#089981":"#f23645";let pr=3;try{pr=MIR.kc.getSymbol().pricePrecision}catch(e){}
         const ed={v:lk.close,col,pr};if(!MIR.pxId||!ch.getOverlayById(MIR.pxId))MIR.pxId=ch.createOverlay({name:"eagPx",lock:true,zLevel:50,points:[{timestamp:KL[KL.length-1].timestamp,value:lk.close}],extendData:ed});
