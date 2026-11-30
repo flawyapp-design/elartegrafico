@@ -12,7 +12,7 @@
 const KEY="eag_mm_v1",API="https://api.audius.co/v1",APP="EAGCharts";
 const ld=()=>{try{return JSON.parse(localStorage.getItem(KEY)||"{}")||{}}catch(e){return{}}};
 let S=Object.assign({tab:"musica",vol:70,op:0},ld());const sv=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
-let win=null,toast=()=>{},au=null,Q=[],qi=-1,now=null,duck=null;
+let win=null,toast=()=>{},au=null,Q=[],qi=-1,now=null,duck=null,LV=null,lvKey="";
 const mob=()=>innerWidth<=760;
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const mmss=s=>{s=Math.max(0,Math.round(+s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+":"+String(m).padStart(2,"0"):m)+":"+String(x).padStart(2,"0")};
@@ -103,9 +103,10 @@ function build(){
   <div class="mm-bar" title="Arrastra para mover">
     <span class="mm-logo">${IC.mm}</span><b class="mm-tt">Multimedia</b>
     <nav class="mm-tabs" role="tablist">
-      <button role="tab" data-tab="video">${IC.vid}<span>Video</span></button>
-      <button role="tab" data-tab="musica">${IC.mus}<span>Música</span></button>
-      <button role="tab" data-tab="radios">${IC.rad}<span>Radios</span></button>
+      <button role="tab" data-tab="live" title="En vivo" aria-label="En vivo" class="mm-tlive" hidden><i class="mm-dot"></i><span>En vivo</span></button>
+      <button role="tab" data-tab="video" title="Video" aria-label="Video">${IC.vid}<span>Video</span></button>
+      <button role="tab" data-tab="musica" title="Música" aria-label="Música">${IC.mus}<span>Música</span></button>
+      <button role="tab" data-tab="radios" title="Radios" aria-label="Radios">${IC.rad}<span>Radios</span></button>
     </nav>
     <span class="mm-sp"></span>
     <button class="mm-ib" data-mm="op">${IC.op}</button>
@@ -114,6 +115,7 @@ function build(){
     <button class="mm-ib" data-mm="x" aria-label="Cerrar" title="Cerrar">${IC.x}</button>
   </div>
   <div class="mm-body">
+    <section class="mm-pane" data-pane="live"><div class="mm-lv"></div></section>
     <section class="mm-pane" data-pane="video">
       <form class="mm-row mm-yt"><input type="url" inputmode="url" placeholder="Pega aquí el enlace de YouTube" aria-label="Enlace de YouTube" autocomplete="off"><button class="mm-go" type="submit">Ver</button></form>
       <div class="mm-stage"><div class="mm-empty"><b>Mira videos mientras operas</b><span>Pega el enlace de un video, un live, un Short o una lista de YouTube.</span><small>Los anuncios de YouTube pueden salir: son de YouTube y no se pueden quitar.</small></div><div class="mm-frame" hidden></div></div>
@@ -170,15 +172,29 @@ function build(){
   drag($(".mm-rs:not(.mm-rsl)"),(ev,sx,sy,r)=>{win.style.width=Math.max(300,Math.min(innerWidth-r.left-4,r.width+ev.clientX-sx))+"px";win.style.height=Math.max(240,Math.min(innerHeight-r.top-4,r.height+ev.clientY-sy))+"px"});
   addEventListener("resize",()=>{if(win&&win.isConnected)place()});
   /* según el ancho: primero se esconde el título y luego los nombres de las pestañas (quedan los íconos) */
-  try{new ResizeObserver(()=>{if(!win)return;const w=win.getBoundingClientRect().width;win.classList.toggle("mm-n1",w<520);win.classList.toggle("mm-n2",w<430)}).observe(win)}catch(e){}
+  try{new ResizeObserver(()=>{if(!win)return;const w=win.getBoundingClientRect().width;const lv=!!(LV&&LV.is_live);win.classList.toggle("mm-n1",w<(lv?600:520));win.classList.toggle("mm-n2",w<(lv?580:430))}).observe(win)}catch(e){}
   setVol(S.vol);applyOp();place();paintRadios();paintNow();
   if(S.url){yi.value=S.url;loadVideo(S.url,true)}
   if(S.last&&S.last.kind==="track"&&S.last.q){Q=S.last.q;qi=S.last.i|0;paintList("Lo último que escuchaste")}
   else trending();
-  setTab(S.tab||"musica");hookDuck()}
+  paintLive(true);setTab(S.tab==="live"&&!(LV&&LV.is_live)?"musica":(S.tab||"musica"));hookDuck()}
 
+/* ---------- directo de Nicolás ---------- */
+function ytId(raw){try{const u=new URL(raw);const h=u.hostname.replace(/^www\.|^m\./,"");if(h==="youtu.be")return u.pathname.slice(1,12);
+  const m=u.pathname.match(/^\/(?:live|embed|shorts)\/([\w-]{11})/);return m?m[1]:(u.searchParams.get("v")||"")}catch(e){return""}}
+function paintLive(force){if(!win)return;const tab=win.querySelector(".mm-tlive"),on=!!(LV&&LV.is_live);tab.hidden=!on;
+  if(!on&&S.tab==="live")setTab("musica");
+  const k=on?[LV.started_at,LV.title,LV.youtube_url,LV.tiktok_url].join("|"):"off";if(k===lvKey&&!force)return;lvKey=k;
+  const box=win.querySelector(".mm-lv");if(!on){box.innerHTML=`<p class="mm-load">No hay directo en este momento. Te aviso cuando empiece.</p>`;return}
+  const id=LV.youtube_url?ytId(LV.youtube_url):"",src=LV.youtube_url?ytEmbed(LV.youtube_url):null,tk=LV.tiktok_url||"https://www.tiktok.com/@el_arte_grafico/live";
+  box.innerHTML=`<div class="mm-lvh"><span class="mm-live">EN VIVO</span><b>${esc(LV.title||"Nicolás está en vivo")}</b></div>
+    <a class="mm-tk" href="${esc(tk)}" target="_blank" rel="noopener"><span>Ver y escribir en TikTok</span><small>TikTok no deja mostrar sus directos dentro de otras páginas: se abre en la app.</small></a>
+    ${src?`<div class="mm-lvg"><div class="mm-stage mm-lvv"><div class="mm-frame"><iframe src="${src}" title="Directo en YouTube" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></div>
+      ${id?`<div class="mm-chat"><iframe src="https://www.youtube.com/live_chat?v=${encodeURIComponent(id)}&embed_domain=${encodeURIComponent(location.hostname)}" title="Chat del directo en YouTube"></iframe><small>Para escribir, inicia sesión en YouTube.</small></div>`:""}</div>`:""}`;
+  if(src&&au&&!au.paused){au.pause();toast("Pausé la música para que escuches el directo.")}}
+function setLive(L){LV=L;paintLive();if(win){const w=win.getBoundingClientRect().width,lv=!!(L&&L.is_live);win.classList.toggle("mm-n1",w<(lv?600:520));win.classList.toggle("mm-n2",w<(lv?580:430))}}
 function setTab(t){S.tab=t;sv();win.querySelectorAll("[data-tab]").forEach(b=>{const on=b.dataset.tab===t;b.classList.toggle("on",on);b.setAttribute("aria-selected",on)});
-  win.querySelectorAll(".mm-pane").forEach(p=>p.hidden=p.dataset.pane!==t);win.classList.toggle("mm-isvid",t==="video")}
+  win.querySelectorAll(".mm-pane").forEach(p=>p.hidden=p.dataset.pane!==t);win.classList.toggle("mm-isvid",t==="video"||t==="live")}
 function setHid(v){if(!win)return;if(v){const r=win.getBoundingClientRect();if(!win.classList.contains("mm-hid")){S.gx=Math.round(r.left);S.gy=Math.round(r.top)}}
   win.classList.toggle("mm-hid",v);S.hid=v;sv();
   if(v){const bx=S.bx!=null?S.bx:innerWidth-60,by=S.by!=null?S.by:Math.max(70,(S.gy||120));win.style.width=win.style.height="";win.style.left=bx+"px";win.style.top=by+"px";clamp()}
@@ -228,9 +244,9 @@ function paintNow(){if(!win)return;const p=win.querySelector(".mm-player"),playi
   win.querySelectorAll(".mm-it[data-i]").forEach(b=>b.classList.toggle("on",!!(isT&&Q[+b.dataset.i]&&Q[+b.dataset.i].id===now.id)))}
 function paintTime(){if(!win||!au)return;const i=win.querySelector(".mm-prog i");const d=au.duration;i.style.width=(isFinite(d)&&d>0?Math.min(100,au.currentTime/d*100):0)+"%"}
 
-function open(){if(!win||!win.isConnected)build();S.open=true;sv();if(win.classList.contains("mm-hid"))setHid(false);setMini(false)}
-function close(){if(!win)return;if(au){au.pause();au.removeAttribute("src");try{au.load()}catch(e){}}now=null;
+function open(tab){if(!win||!win.isConnected)build();S.open=true;sv();if(win.classList.contains("mm-hid"))setHid(false);setMini(false);if(tab==="live"&&LV&&LV.is_live){paintLive();setTab("live")}else if(tab&&tab!=="live")setTab(tab)}
+function close(){if(!win)return;lvKey="";if(au){au.pause();au.removeAttribute("src");try{au.load()}catch(e){}}now=null;
   const f=win.querySelector(".mm-frame");f&&(f.innerHTML="");win.remove();win=null;S.open=false;sv()}
 window.EAGMultimedia={init(o){toast=(o&&o.toast)||toast;hookDuck();setTimeout(hookDuck,3000);if(S.open){build();if(S.mini)setMini(true);if(S.hid)setHid(true)}},
-  open,close,toggle:()=>win&&win.isConnected?close():open(),isOpen:()=>!!(win&&win.isConnected),_yt:ytEmbed};
+  open,close,setLive,toggle:()=>win&&win.isConnected?close():open(),isOpen:()=>!!(win&&win.isConnected),_yt:ytEmbed};
 })();

@@ -1158,6 +1158,7 @@ function start(){
     if(window.EAGJournal)window.EAGJournal.init({SAVE,save,toast,onChange:()=>{try{TRK.paint()}catch(e){}},lotRepaint:()=>{try{lotRepaint()}catch(e){}}});
     if(window.EAGPip)window.EAGPip.init({btn:$("#pipb"),toast,panes:()=>panes.slice(0,visible()),active:()=>active});
     if(window.EAGMultimedia)try{window.EAGMultimedia.init({toast})}catch(e){}
+    if(window.EAGDirectos)try{window.EAGDirectos.init({API,toast,isAdmin:()=>!!(API.isAdmin&&API.isAdmin()),logged:()=>!!(API.user&&API.user())})}catch(e){}
     window.EAGSocial.init({API,toast,SAVE,save,btn:$("#chb"),host:main,isAdmin:()=>API.isAdmin(),
       panes:()=>panes.slice(0,visible()),active:()=>active,
       follow:(s,tf)=>{if(!s)return;if(!bySym[s]&&SYMS.length>20){toast("Ese mercado no está disponible ahora.");return}const p=panes[active];if(!p)return;

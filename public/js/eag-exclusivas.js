@@ -21,6 +21,9 @@ const SECS=()=>[
     ["spk","⚡","Contador de spikes","En el gráfico de ticks de Boom y Crash: ticks desde el último spike y su estadística.",()=>{const k=kc();try{k.setPeriod(X.per("Ticks"));X.toast("⚡ Gráfico de ticks: el contador de spikes sale arriba.")}catch(e){}}],
   ]],
   ["Mientras operas",[
+    ["golive","🔴","Estoy en vivo","Solo admin. Marca que empezaste un directo y avisa al celular de quienes activaron el aviso (y a Discord). Desde aquí también lo terminas.",()=>window.EAGDirectos&&window.EAGDirectos.adminPanel(),true,()=>!!(X.isAdmin&&X.isAdmin())],
+    ["live","🔴","Aviso de mis directos",(()=>{const D=window.EAGDirectos,on=D&&D.alertsOn();return(on?"<span class=\"ex-on\">Activo</span> ":"")+(D&&D.isLive()?"<b style=\"color:#f23645\">Nicolás está en vivo ahora.</b> ":"")+"Te llega una notificación al celular apenas Nicolás empiece un directo. "+(on?"Toca para desactivarlo.":"Toca para activarlo.")})(),
+      ()=>window.EAGDirectos&&window.EAGDirectos.toggleAlerts(),true,()=>!(X.isAdmin&&X.isAdmin())],
     ["mm","🎧","Multimedia","Video de YouTube, música y radios sin anuncios en una ventana flotante que mueves, agrandas y minimizas.",()=>window.EAGMultimedia&&window.EAGMultimedia.toggle(),true],
   ]],
   ["Para enseñar y aprender juntos",[
@@ -62,5 +65,5 @@ function close(){if(!pan)return;pan.remove();pan=null;document.removeEventListen
 window.EAGExclusivas={init(ctx){X=ctx;const b=document.getElementById("exb");b&&(b.onclick=e=>{e.stopPropagation();open()});applyPins();
     let q=0;const ch=document.getElementById("chb");if(ch&&window.MutationObserver)new MutationObserver(()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;applyPins()})}).observe(ch,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["class"]});
     /* otros módulos pueden volver a pintar sus botones; se reaplica de vez en cuando */
-    setInterval(()=>{if(!document.hidden)applyPins()},4000)},open,close,applyPins};
+    setInterval(()=>{if(!document.hidden)applyPins()},4000)},open,close,applyPins,repaint(){if(pan)try{paint()}catch(e){}}};
 })();

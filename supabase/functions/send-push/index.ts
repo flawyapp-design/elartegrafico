@@ -77,14 +77,15 @@ async function logNotif(aud: string, msg: Record<string, unknown>, only?: string
 }
 
 async function sendAll(keys: any, aud: string, msg: Record<string, unknown>, only?: string) {
-  await logNotif(aud, msg, only);
+  await logNotif(aud === "lives" ? "todos" : aud, msg, only);   // el aviso de un directo queda en la campana de todos
   webpush.setVapidDetails("mailto:soporte@elartegrafico.com", keys.public_key, keys.private_key);
-  const subs = await (await db("push_subs?select=endpoint,p256dh,auth,user_id,profiles!inner(premium_until,banned,role,plan)&profiles.banned=is.false")).json();
+  const subs = await (await db("push_subs?select=endpoint,p256dh,auth,user_id,profiles!inner(premium_until,banned,role,plan,live_alerts)&profiles.banned=is.false")).json();
   const now = Date.now();
   const list = (Array.isArray(subs) ? subs : []).filter((s: any) => {
     const prem = s.profiles?.premium_until && new Date(s.profiles.premium_until).getTime() > now;
     if (only === "admins") return s.profiles?.role === "admin";
     if (only) return s.user_id === only;
+    if (aud === "lives") return s.profiles?.live_alerts === true;   // directos: solo quien activó el aviso
     if (aud === "oro") return (prem && ["oro", "diamond"].includes(s.profiles?.plan)) || s.profiles?.role === "admin";
     return aud === "todos" || (aud === "premium" ? prem : !prem);
   });
@@ -317,7 +318,7 @@ Deno.serve(async (req) => {
     const title = String(body.title || "").slice(0, 80);
     const text = String(body.body || "").slice(0, 200);
     const url = String(body.url || "/").slice(0, 300);
-    const aud = ["todos", "premium", "gratis", "oro"].includes(body.audience) ? body.audience : "todos";
+    const aud = ["todos", "premium", "gratis", "oro", "lives"].includes(body.audience) ? body.audience : "todos";
     if (!title) return json({ error: "Escribe un título" }, 400);
 
     const only = typeof body.user_id === "string" && /^[0-9a-f-]{36}$/i.test(body.user_id) ? body.user_id : undefined;
@@ -328,7 +329,7 @@ Deno.serve(async (req) => {
       if (body.express) {   // reto express: completo para miembros; en el general, invitación a hacerse miembro
         discord = await discordFor("miembros", { title, body: text, url });
         await discordFor("todos", { title: "⚡ Reto express en dólares para miembros verificados", body: `Ahora mismo hay un reto${Number(body.prize_usd) > 0 ? ` con premio de US$ ${Number(body.prize_usd).toFixed(2).replace(".", ",")} por ganador` : " con premio en dólares"}, solo para miembros verificados de la comunidad. Hacerte miembro es gratis.`, url: "https://elartegrafico.com/#miembro" });
-      } else discord = await discordFor(aud, { title, body: text, url });
+      } else discord = await discordFor(aud === "lives" ? "todos" : aud, { title, body: text, url });
     }
     return json({ ...r, audience: aud, discord });
   } catch (e) {

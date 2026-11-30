@@ -178,6 +178,12 @@ function SupabaseAPI(url,key){
     async delPushSub(endpoint){if(!sess||!sess.user)return;try{await req(`/rest/v1/push_subs?endpoint=eq.${encodeURIComponent(endpoint)}`,{method:"DELETE"})}catch(e){}},
     adminPushStats(){return rpc("admin_push_stats").then(r=>r&&r[0]||{total:0,premium:0,gratis:0})},
     myNotifs(){return rpc("my_notifs",{p_limit:40})},
+    /* directos de Nicolás */
+    async liveStatus(){const r=await req("/rest/v1/live_status?id=eq.1&select=is_live,title,tiktok_url,youtube_url,started_at,updated_at",{auth:false});return Array.isArray(r)&&r[0]||null},
+    myLiveAlerts(){return rpc("my_live_alerts")},
+    setLiveAlerts(on){return rpc("set_live_alerts",{p_on:!!on})},
+    adminSetLive(o){return rpc("admin_set_live",{p_on:!!o.on,p_title:o.title||"",p_tiktok:o.tiktok||null,p_youtube:o.youtube||null})},
+    adminLiveCount(){return rpc("admin_live_alerts_count")},
     async sendPush(o){const r=await raw("/functions/v1/send-push",{method:"POST",body:o});
       if(!r.ok)throw new Error((r.j&&(r.j.error||r.j.message))||(r.status===404?"Falta publicar la función send-push en Supabase.":"No se pudo enviar ("+r.status+")"));return r.j},
     async discord(action,o){const r=await raw("/functions/v1/discord",{method:"POST",body:Object.assign({action},o||{})});
@@ -526,6 +532,12 @@ function LocalAPI(){
     async adminPushStats(){return{total:0,premium:0,gratis:0}},
     async sendPush(o){if(o&&o.title){db.notifs=db.notifs||[];db.notifs.unshift({id:Date.now(),created_at:new Date().toISOString(),title:o.title,body:o.body||"",url:o.url||"",tag:o.tag||"",personal:!!o.user_id,uid:o.user_id||null});save()}return{sent:0,local:true}},
     async myNotifs(){return(db.notifs||[]).filter(n=>!n.uid||n.uid===uid).slice(0,40)},
+    async liveStatus(){return db.live||{is_live:false,title:"",tiktok_url:"https://www.tiktok.com/@el_arte_grafico/live",youtube_url:"",started_at:null}},
+    async myLiveAlerts(){const p=me();return!!(p&&p.live_alerts)},
+    async setLiveAlerts(on){const p=me();if(!p)throw new Error("Inicia sesión");p.live_alerts=!!on;save();return!!on},
+    async adminSetLive(o){const p=me();if(!p||p.role!=="admin")throw new Error("Solo el administrador");const L=db.live||{tiktok_url:"https://www.tiktok.com/@el_arte_grafico/live"};
+      db.live={is_live:!!o.on,title:o.title||"",tiktok_url:o.tiktok||L.tiktok_url,youtube_url:o.on?(o.youtube||""):(L.youtube_url||""),started_at:o.on?(L.is_live?L.started_at:new Date().toISOString()):null};save();return db.live},
+    async adminLiveCount(){return(db.profiles||[]).filter(x=>x.live_alerts).length},
     async uploadAvatar(blob){return await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(blob)})},
     async discord(action,o){const p=me();if(!p)throw new Error("Inicia sesión");if(action==="config")return{clientId:"local",ready:true};
       if(action==="link"){Object.assign(p,{discord_id:"local-"+p.id.slice(0,6),discord_name:p.username,discord_role:!!p.affiliate});save();return{ok:true,name:p.discord_name,result:p.affiliate?"rol-puesto":"rol-quitado",affiliate:!!p.affiliate}}
