@@ -53,7 +53,7 @@ function draw(){const p=X.panes()[X.active()]||X.panes()[0];if(!p||!ctx)return;l
   ctx.fillStyle=col;ctx.fillRect(right+4,py-12,W-right-6,24);ctx.fillStyle="#fff";ctx.font="700 12.5px Inter,system-ui,sans-serif";ctx.textAlign="center";ctx.fillText(fmt(last.close,dec),(right+4+W-2)/2,py);ctx.textAlign="left";
   /* pie: variación, cierre de la vela y marca */
   ctx.font="600 13px Inter,system-ui,sans-serif";ctx.fillStyle=chg>=0?up:dn;ctx.fillText((chg>=0?"+":"")+chg.toFixed(2)+"%",16,H-14);
-  if(per&&per.timespan!=="tick"){const left2=Math.max(0,last.timestamp+ms-Date.now()),s2=Math.floor(left2/1000);ctx.fillStyle=mut;ctx.fillText("Cierra en "+(s2>=3600?Math.floor(s2/3600)+":":"")+String(Math.floor(s2%3600/60)).padStart(2,"0")+":"+String(s2%60).padStart(2,"0"),110,H-14)}
+  if(per&&per.timespan!=="tick"){const left2=window.EAGLeft?window.EAGLeft(last.timestamp,ms):Math.max(0,last.timestamp+ms-Date.now()),s2=Math.floor(left2/1000);ctx.fillStyle=mut;ctx.fillText("Cierra en "+(s2>=3600?Math.floor(s2/3600)+":":"")+String(Math.floor(s2%3600/60)).padStart(2,"0")+":"+String(s2%60).padStart(2,"0"),110,H-14)}
   ctx.textAlign="right";ctx.fillStyle=mut;ctx.fillText("EAG Charts",W-12,H-14);ctx.textAlign="left"}
 
 /* el video se prepara antes del toque: Safari (iPhone) solo abre la ventana flotante si se pide en el mismo toque, sin esperas */

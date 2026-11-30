@@ -86,6 +86,9 @@ function Feed(onStatus){
       subs.forEach(s=>sendSub(s));
       clearInterval(ping);ping=setInterval(()=>{if(ws&&ws.readyState===1)ws.send('{"ping":1}')},25000)};
     ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
+      /* hora del servidor (cada precio trae su hora): corrige el reloj del dispositivo para el contador de cierre de vela */
+      try{const ep=(m.tick&&m.tick.epoch)||(m.ohlc&&m.ohlc.epoch);if(ep){const Q=window.__skq||(window.__skq=[]);Q.push(ep*1000+500-Date.now());if(Q.length>25)Q.shift();
+        const srt=Q.slice().sort((a,b)=>a-b),md=srt[srt.length>>1];window.EAG_SKEW=Math.abs(md)>1500?md:0}}catch(x){}
       const r=m.req_id||(m.echo_req&&m.echo_req.req_id);
       if(r&&pend.has(r)){const p=pend.get(r);pend.delete(r);m.error?p.rej(new Error(m.error.message||m.error.code)):p.res(m);return}
       const s=r&&byRid.get(r);if(!s)return;
@@ -944,7 +947,7 @@ function start(){
   setInterval(()=>{if(document.hidden)return;const on=CF().cd==="mtf",now=Date.now();
     Object.values(MTFS).forEach(M=>M.minis.forEach(m=>{const el=m.cd;if(!el)return;if(!on){el.hidden=true;return}
       let L;try{L=m.c.getDataList()}catch(e){L=null}const k=L&&L[L.length-1];if(!k){el.hidden=true;return}
-      const left=Math.max(0,k.timestamp+m.g*1000-now),s=Math.floor(left/1000),h=Math.floor(s/3600),mi=Math.floor(s%3600/60);
+      const left=window.EAGLeft?window.EAGLeft(k.timestamp,m.g*1000):Math.max(0,k.timestamp+m.g*1000-now),s=Math.floor(left/1000),h=Math.floor(s/3600),mi=Math.floor(s%3600/60);
       const tx=h?`${h}:${two(mi)}:${two(s%60)}`:`${two(mi)}:${two(s%60)}`;if(el.textContent!==tx)el.textContent=tx;
       el.classList.toggle("soon",left<10000);el.classList.toggle("dn",k.close<k.open);el.hidden=false}))},1000);
   function mtfResize(){Object.values(MTFS).forEach(M=>M.minis.forEach(m=>{try{m.c.resize()}catch(e){}}))}

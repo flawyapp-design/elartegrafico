@@ -30,6 +30,12 @@ const lotOf=(id,entry,sl)=>{try{const f=window.__eagLot;return f?f(OVSYM.get(id)
 /* rectángulo/zonas: 2 esquinas → 8 puntos. Ojo: un punto dibujado a la derecha de la última vela no trae hora (solo índice);
    antes se tomaba como hora 0 y el cuadro "se iba" años atrás al estirarlo. */
 const okT=t=>typeof t==="number"&&t>1e11;
+/* lo que le falta a la vela para cerrar, como MT5: según la hora (corregida con la del servidor) y no según cuándo llegó la última vela.
+   Hasta 1 hora: cierres exactos (:00, :05, :15…). H2, H4 y diario: se respeta el desfase horario del mercado (sale de la última vela).
+   Semanal y mensual: desde la apertura de la última vela. */
+window.EAGLeft=function(lastTs,P,now){now=now==null?Date.now()+(+window.EAG_SKEW||0):now;if(!P||!isFinite(P))return 0;
+  if(P<=864e5){let ph=0;if(P>36e5&&okT(lastTs)){ph=((lastTs%P)+P)%P;ph=Math.round(ph/36e5)*36e5%P}return P-(((now-ph)%P)+P)%P}
+  return Math.max(0,(lastTs||0)+P-now)};
 /* hora exacta ⇄ posición fraccionaria en las velas: así una zona queda EXACTA en cualquier temporalidad
    (antes cada esquina se pegaba a la vela más cercana: en H1/H4 la caja se encogía o desaparecía) */
 const perMs=L=>{const n=L.length;if(n<2)return 60000;const d=[];for(let k=Math.max(1,n-30);k<n;k++)d.push(L[k].timestamp-L[k-1].timestamp);d.sort((a,b)=>a-b);return d[d.length>>1]||60000};
@@ -876,7 +882,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   const two=n=>String(n).padStart(2,"0"),cdEl=$(".wcd"),clkEl=$(".wclk");
   const tick=()=>{if(!root.isConnected)return clearInterval(clkT);const now=Date.now(),bog=new Date(now-5*36e5);
     clkEl.textContent=`${two(bog.getUTCHours())}:${two(bog.getUTCMinutes())}:${two(bog.getUTCSeconds())} (UTC-5)`;
-    const L=chart.getDataList(),last=L[L.length-1];if(last&&(isTk()||XF==="renko")){cdEl.textContent=isTk()?"Ticks en vivo":"Renko · ladrillo "+RBOX;cdEl.classList.remove("soon")}else if(last){const left=Math.max(0,last.timestamp+msOf(per)-now),s2=Math.floor(left/1000),h=Math.floor(s2/3600),m=Math.floor(s2%3600/60);
+    const L=chart.getDataList(),last=L[L.length-1];if(last&&(isTk()||XF==="renko")){cdEl.textContent=isTk()?"Ticks en vivo":"Renko · ladrillo "+RBOX;cdEl.classList.remove("soon")}else if(last){const left=window.EAGLeft(last.timestamp,msOf(per)),s2=Math.floor(left/1000),h=Math.floor(s2/3600),m=Math.floor(s2%3600/60);
       cdEl.textContent=`Cierra en ${h?h+":"+two(m):m}:${two(s2%60)}`;cdEl.classList.toggle("soon",left<10000)}};
   const clkT=setInterval(()=>{if(!document.hidden)tick()},1000);tick();
   /* cuenta regresiva del cierre de vela. Dos modos (Configuración → Gráfico):
@@ -897,7 +903,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   function placeCdl(){const L=chart.getDataList(),last=L[L.length-1],mode=cdMode();if(!last||!ready||mode==="off"){cdl.hidden=true;cdc.hidden=true;if(ready&&offMode!==mode)fixOffR();return}
     try{const pt=chart.convertToPixel({timestamp:last.timestamp,value:last.close},{paneId:"candle_pane",absolute:true}),ya=chart.getSize("candle_pane","yAxis"),mn=chart.getSize("candle_pane","main");
       if(!pt||!ya||pt.y==null||pt.y<0||pt.y>ya.height){cdl.hidden=true;cdc.hidden=true;return}
-      const left=Math.max(0,last.timestamp+msOf(per)-Date.now()),s2=Math.floor(left/1000),h=Math.floor(s2/3600),m=Math.floor(s2%3600/60);
+      const left=window.EAGLeft(last.timestamp,msOf(per)),s2=Math.floor(left/1000),h=Math.floor(s2/3600),m=Math.floor(s2%3600/60);
       const txt=h?`${h}:${two(m)}:${two(s2%60)}`:`${two(m)}:${two(s2%60)}`;
       const up=((extra.candle||{}).bar||{}).upColor||"#089981",dn=((extra.candle||{}).bar||{}).downColor||"#f23645",col=last.close>=last.open?up:dn,f=fz();
       if(offMode!==mode)fixOffR();
