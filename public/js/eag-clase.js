@@ -12,6 +12,7 @@ let viewers={},vT=0,lastV="";
 let rtSend=null,X=null,live=null,zones={},rt=null,joined=false,txOn=false,txT=0,lastTx="",lastFollow="",polT=0,hb=0,tokT=0,keepT=0,tick=0,shown={};
 
 const cfg=()=>{X.SAVE.clase=Object.assign({on:false,follow:true,zones:true},X.SAVE.clase||{});return X.SAVE.clase};
+const liveKey=()=>live&&(live.started_at||"on")||"";
 const onAir=()=>!!(live&&live.on_air&&live.updated_at&&Date.now()-new Date(live.updated_at).getTime()<STALE);
 const canZones=()=>X.isAdmin()||X.rank()>=3||!!X.trialPro()||!!(window.__affKeys&&window.__affKeys.has("zonas"));
 const ago=t=>{const m=Math.round((Date.now()-new Date(t).getTime())/60000);if(m<1)return"hace un momento";if(m<60)return`hace ${m} min`;const h=Math.round(m/60);if(h<24)return`hace ${h} h`;const d=Math.round(h/24);return`hace ${d} día${d>1?"s":""}`};
@@ -47,14 +48,18 @@ const needRt=()=>cfg().on||txOn||X.isAdmin()||(cfg().zones&&canZones());
 async function refresh(){try{const was=onAir();const r=await X.API.liveGet();if(r){live=r;liveChanged(was,true)}}catch(e){}
   if(canZones())try{const L=await X.API.zonesList();zones={};(L||[]).forEach(z=>zones[z.sym]=z)}catch(e){}
   apply();paintPanel()}
-function poll(){clearTimeout(polT);polT=setTimeout(async()=>{tick++;if(!joined&&!document.hidden){if(!X.isAdmin()&&(cfg().on||tick%12===0)){try{const was=onAir(),r=await X.API.liveGet();if(r){live=r;liveChanged(was)}}catch(e){}}
+function poll(){clearTimeout(polT);polT=setTimeout(async()=>{tick++;if(!joined&&!document.hidden){if(!X.isAdmin()&&(cfg().on||tick%3===0)){try{const was=onAir(),r=await X.API.liveGet();if(r){live=r;liveChanged(was)}}catch(e){}}
       if(tick%12===0&&canZones())try{const L=await X.API.zonesList();zones={};(L||[]).forEach(z=>zones[z.sym]=z);apply()}catch(e){}}poll()},5000)}
 
 /* ============ alumno: mostrar lo del profe ============ */
+function autoJoin(){const c=cfg();if(X.isAdmin()||!onAir()||c.on||c.auto===false)return false;const k=liveKey();if(c.left===k)return false;
+  c.on=true;X.save();connect();if(c.follow)followProfe(true);setTimeout(viewerBeat,800);
+  X.toast("🔴 <b>Entraste a la clase en vivo.</b> Ves los dibujos del profe en tu gráfico. Sales con la × de la barra roja.");return true}
 function liveChanged(was,quiet){const now=onAir();paintBtn();if(now!==was)setTimeout(viewerBeat,1500);
+  if(now&&autoJoin())quiet=true;
   if(!X.isAdmin()&&now&&!was&&!quiet&&!cfg().on&&window.EAGSocial&&window.EAGSocial.invite){window.EAGSocial.invite({kind:"clase",title:live&&live.title||"El profe empezó la clase",sub:(live&&live.sym_name?live.sym_name+" · ":"")+"en vivo ahora",key:"clase",times:4,
       hint:"Al entrar ves sus dibujos y zonas en tu gráfico, en el mismo mercado que él. Puedes salir cuando quieras.",yes:"Entrar a la clase",onYes:()=>setOn(true)});quiet=true}
-  if(!X.isAdmin()){if(now&&!was&&!quiet)X.toast(cfg().on?"🔴 <b>El profe empezó la clase en vivo.</b> Sus dibujos aparecen en tu gráfico.":"🔴 <b>El profe está en vivo.</b> Activa el <b>Modo Clase</b> para ver sus dibujos en tu gráfico.");
+  if(!X.isAdmin()){if(now&&!was&&!quiet)X.toast(cfg().on?"🔴 <b>El profe empezó la clase en vivo.</b> Sus dibujos aparecen en tu gráfico.":"🔴 <b>El profe está en clase.</b> Toca <b>Entrar</b> en la barra roja de arriba.");
     if(now&&cfg().on&&cfg().follow)followProfe()}
   apply();paintBanner();paintPanel()}
 function followProfe(force){if(!live||!live.sym)return;const k=live.sym+"|"+(live.tf||"");if(!force&&k===lastFollow)return;lastFollow=k;X.follow(live.sym,live.tf)}
@@ -71,9 +76,12 @@ function setOn(v){const c=cfg();c.on=!!v;X.save();setTimeout(viewerBeat,800);if(
 function paintBtn(){const b=X.btn;if(!b)return;const air=onAir();b.classList.toggle("air",air&&!X.isAdmin());b.classList.toggle("tx",txOn);b.classList.toggle("on",cfg().on&&!X.isAdmin());
   b.title=X.isAdmin()?(txOn?"Estás transmitiendo la clase":"Modo Clase: transmitir en vivo y publicar zonas"):air?"El profe está en vivo: toca para ver sus dibujos":"Modo Clase y Zonas del profe"}
 let ban=null;
-function paintBanner(){const c=cfg(),show=!X.isAdmin()&&c.on&&onAir();
-  if(!show){if(ban){ban.remove();ban=null}return}
+function paintBanner(){const c=cfg(),air=!X.isAdmin()&&onAir(),show=air&&c.on;
+  if(!air){if(ban){ban.remove();ban=null}return}
   if(!ban){ban=document.createElement("div");ban.className="clban";X.host.appendChild(ban)}
+  /* fuera de la clase: barra para entrar */
+  if(!show){const h=`<span class="cl-dot"></span><b>EN VIVO</b><span class="cl-t">El profe está en clase${live.title?": "+esc(live.title):""}${live.sym_name?" · "+esc(live.sym_name):""}</span><button data-cb="in" class="cl-in">Entrar a la clase</button>`;
+    if(ban.__h!==h){ban.__h=h;ban.innerHTML=h;ban.querySelector('[data-cb="in"]').onclick=()=>{const c2=cfg();c2.left="";X.save();setOn(true);X.toast("🔴 Entraste a la clase en vivo.")}}return}
   const tk=live.sym,mine=X.panes().some(p=>{try{return p.kc.getSymbol().ticker===tk}catch(e){return false}});
   const h=`<span class="cl-dot"></span><b>EN VIVO</b><span class="cl-t">${esc(live.title||"Clase con el profe")} · ${esc(live.sym_name||tk||"")}${live.tf?" · "+esc(live.tf):""}</span>
     ${mine?"":`<button data-cb="go">Ir a ${esc(live.sym_name||tk)}</button>`}
@@ -84,7 +92,7 @@ function paintBanner(){const c=cfg(),show=!X.isAdmin()&&c.on&&onAir();
     const g=ban.querySelector('[data-cb="go"]');g&&(g.onclick=()=>followProfe(true));
     ban.querySelector('[data-cb="copy"]').onclick=()=>copyFrom((live.boards||{})[tk]||[],tk);
     const rb=ban.querySelector('[data-cb="rp"]');rb&&(rb.onclick=()=>{c.follow=false;X.save();window.EAGReplay.quick({})});
-    ban.querySelector('[data-cb="x"]').onclick=()=>{setOn(false);X.toast("Saliste del Modo Clase. Actívalo cuando quieras con el botón <b>Clase</b>.")}}}
+    ban.querySelector('[data-cb="x"]').onclick=()=>{cfg().left=liveKey();X.save();setOn(false);X.toast("Saliste de la clase. Para volver, toca <b>Entrar a la clase</b> en la barra roja.")}}}
 function copyFrom(arr,tk){const p=X.panes().find(q=>{try{return q.kc.getSymbol().ticker===tk}catch(e){return false}});
   if(!p){X.follow(tk);setTimeout(()=>copyFrom(arr,tk),900);return}
   const n=p.kc.importDrawings(arr);X.toast(n?`Se copiaron <b>${n}</b> dibujo${n>1?"s":""} del profe a los tuyos. Puedes deshacerlo con ↶ o Ctrl + Z.`:"No hay dibujos del profe para copiar en este mercado.")}
@@ -206,7 +214,7 @@ window.EAGClase={
     X.btn&&(X.btn.onclick=e=>{e.stopPropagation();open(X.btn)});
     refresh().then(()=>{if(X.isAdmin()&&live&&onAir()){txOn=true;clearInterval(keepT);keepT=setInterval(()=>txSend(true),60000);paintBtn();X.toast("🔴 Sigues <b>en vivo</b> en Modo Clase. Termínala desde el botón <b>Clase</b>.")}
       if(onAir()&&c.on&&c.follow&&!X.isAdmin())followProfe(true);
-      if(onAir()&&!c.on&&!X.isAdmin())X.toast("🔴 <b>El profe está en vivo.</b> Toca <b>Clase</b> arriba y activa el Modo Clase para ver sus dibujos en tu gráfico.")});
+      if(onAir()&&!c.on&&!X.isAdmin()&&!autoJoin())X.toast("🔴 <b>El profe está en clase.</b> Toca <b>Entrar</b> en la barra roja de arriba.");paintBanner()});
     if(needRt())connect();poll();
     /* cambios de mercado/temporalidad o de dibujos: el profe transmite, el alumno actualiza su capa */
     setInterval(()=>{apply();if(txOn)txKick()},1000);
