@@ -2350,6 +2350,10 @@ html.v4 .view>.pagehead{margin-bottom:-6px}
 html.v4 .btn.dc-login:not(.gold):not(.bad){width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#5865F2!important;border-color:#5865F2!important;color:#fff!important;font-weight:700;padding:12px 16px}
 html.v4 .btn.dc-login:not(.gold):not(.bad):hover{background:#4752C4!important;border-color:#4752C4!important}
 html.v4 .btn.dc-login svg{width:22px;height:22px}
+.gg-login:not(.gold):not(.bad){width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff!important;border:1px solid #dadce0!important;color:#1f1f1f!important;font-weight:700;padding:12px 16px;margin-bottom:8px}
+.gg-login:not(.gold):not(.bad):hover{background:#f6f8fc!important;border-color:#c6cad1!important}
+.gg-login svg{width:20px;height:20px;flex:none}
+.oauth-terms{margin:8px 0 2px;font-size:12px;color:var(--dim);text-align:center;line-height:1.4}.oauth-terms a{color:inherit;text-decoration:underline}
 .or-sep{display:flex;align-items:center;gap:12px;color:var(--dim);font-size:13px;margin:4px 0}
 .or-sep::before,.or-sep::after{content:"";flex:1;height:1px;background:var(--line)}
 /* solicitud de miembro: bien visible */

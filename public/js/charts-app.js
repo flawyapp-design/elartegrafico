@@ -140,7 +140,7 @@ function loginGate(mode){mode=mode||"in";const ts=!!CFG.TURNSTILE_SITE_KEY;
       <div class="lgerr" role="alert"></div>
       <button class="btn gold" type="submit">${mode==="rec"?"Enviar enlace":"Ingresar"}</button>
     </form>
-    <div class="lgl">${mode==="rec"?`<a href="#" data-in>Volver a ingresar</a>`:`<a href="#" data-rec>Olvidé mi contraseña</a><span>·</span><button type="button" class="lgdc" data-dc>Ingresar con Discord</button>`}</div>
+    <div class="lgl">${mode==="rec"?`<a href="#" data-in>Volver a ingresar</a>`:`<a href="#" data-rec>Olvidé mi contraseña</a><span>·</span><button type="button" class="lgdc" data-gg>Ingresar con Google</button><span>·</span><button type="button" class="lgdc" data-dc>Ingresar con Discord</button>`}</div>
     <div class="lgl">¿No tienes cuenta? <a href="${MAIN}#registro">Créala en El Arte Gráfico</a></div></div>`;
   const f=app.querySelector(".lgf"),err=app.querySelector(".lgerr"),cap=ts?capWidget(app.querySelector(".lgcap")):null,go=f.querySelector("[type=submit]");
   setTimeout(()=>{try{f.e.focus()}catch(e){}},50);
@@ -148,6 +148,7 @@ function loginGate(mode){mode=mode||"in";const ts=!!CFG.TURNSTILE_SITE_KEY;
   const rc=app.querySelector("[data-rec]");rc&&(rc.onclick=e=>{e.preventDefault();loginGate("rec0")});
   const bi=app.querySelector("[data-in]");bi&&(bi.onclick=e=>{e.preventDefault();loginGate("in")});
   if(mode==="rec0"){app.querySelector(".gate p").textContent="Escribe tu correo y te enviamos un enlace para crear una contraseña nueva.";f.querySelector("[type=submit]").textContent="Enviar enlace";const pw=f.p&&f.p.closest("label");pw&&pw.remove();f.e.type="email";app.querySelector(".lgl").innerHTML=`<a href="#" data-in2>Volver a ingresar</a>`;app.querySelector("[data-in2]").onclick=e=>{e.preventDefault();loginGate("in")}}
+  const gg=app.querySelector("[data-gg]");gg&&(gg.onclick=()=>{gg.disabled=true;try{localStorage.setItem("ag_oauth_back","charts")}catch(e){}Promise.resolve(API.googleLogin&&API.googleLogin(location.origin+location.pathname)).then(ok=>{if(ok===false)gg.disabled=false})});
   const dc=app.querySelector("[data-dc]");dc&&(dc.onclick=()=>{dc.disabled=true;try{localStorage.setItem("ag_oauth_back","charts")}catch(e){}Promise.resolve(API.discordLogin&&API.discordLogin(location.origin+location.pathname)).then(ok=>{if(ok===false)dc.disabled=false})});
   f.onsubmit=async e=>{e.preventDefault();err.textContent="";const em=f.e.value.trim();const rec=mode==="rec0";
     if(!em)return err.textContent=rec?"Escribe tu correo.":"Escribe tu correo o tu nombre de usuario.";

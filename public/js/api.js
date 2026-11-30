@@ -58,7 +58,7 @@ function SupabaseAPI(url,key){
       const h=location.hash;let recovery=false;
       /* vuelta desde Discord con error (#error=... o ?error=...) */
       {const q=new URLSearchParams(location.search),hp=new URLSearchParams(h.slice(1)),ed=hp.get("error_description")||q.get("error_description");
-        if(ed||((hp.get("error")||q.get("error"))&&!q.get("state"))){oauthErr=/cancel|denied/i.test((hp.get("error")||q.get("error")||"")+ed)?"Cancelaste el ingreso con Discord.":"No se pudo ingresar con Discord: "+(ed||"inténtalo otra vez").replace(/\+/g," ");
+        if(ed||((hp.get("error")||q.get("error"))&&!q.get("state"))){const pv=(()=>{try{return localStorage.getItem("ag_oauth_prov")||"Discord"}catch(e){return"Discord"}})();oauthErr=/cancel|denied/i.test((hp.get("error")||q.get("error")||"")+ed)?"Cancelaste el ingreso con "+pv+".":"No se pudo ingresar con "+pv+": "+(ed||"inténtalo otra vez").replace(/\+/g," ");
           history.replaceState(null,"",location.pathname+"#entrar")}}
       if(h.includes("access_token=")){const p=new URLSearchParams(h.slice(1));const pt=p.get("provider_token");if(pt){oauthOk=true;this._dcTok=pt}
         saveSess({access_token:p.get("access_token"),refresh_token:p.get("refresh_token"),expires_at:Math.floor(Date.now()/1000)+(+p.get("expires_in")||3600),user:null});
@@ -72,7 +72,12 @@ function SupabaseAPI(url,key){
       return{recovery};
     },
     oauthDone(){return oauthOk},oauthError(){return oauthErr},
-    async discordLogin(back){let on=true;try{const r=await fetch(`${url}/auth/v1/settings`,{headers:{apikey:key}});if(r.ok){const j=await r.json();on=!!(j.external&&j.external.discord)}}catch(e){}
+    /* ingresar / crear cuenta con Google (mismo camino que Discord, por Supabase) */
+    async googleLogin(back){let on=true;try{const r=await fetch(`${url}/auth/v1/settings`,{headers:{apikey:key}});if(r.ok){const j=await r.json();on=!!(j.external&&j.external.google)}}catch(e){}
+      if(!on){window.AGTOAST&&window.AGTOAST("El ingreso con Google se activará muy pronto. Por ahora usa tu correo.");return false}
+      try{localStorage.setItem("ag_oauth_prov","Google")}catch(e){}
+      location.href=`${url}/auth/v1/authorize?`+new URLSearchParams({provider:"google",redirect_to:back||location.origin+"/",prompt:"select_account"});return true},
+    async discordLogin(back){try{localStorage.setItem("ag_oauth_prov","Discord")}catch(e){}let on=true;try{const r=await fetch(`${url}/auth/v1/settings`,{headers:{apikey:key}});if(r.ok){const j=await r.json();on=!!(j.external&&j.external.discord)}}catch(e){}
       if(!on){window.AGTOAST&&window.AGTOAST("El ingreso con Discord se activará muy pronto. Por ahora usa tu correo.");return false}
       location.href=`${url}/auth/v1/authorize?`+new URLSearchParams({provider:"discord",redirect_to:back||location.origin+"/",scopes:"identify email guilds.join"});return true},
     shareSession(){if(sess&&sess.refresh_token)ckSet(sess.refresh_token);return SHARED?!!ckGet():true},
@@ -528,6 +533,7 @@ function LocalAPI(){
       if(action==="resync"){p.discord_role=!!p.affiliate;save();return{result:p.affiliate?"rol-puesto":"rol-quitado"}}
       if(action==="sync")return{ok:true,total:db.profiles.filter(x=>x.discord_id).length,out:{}}},
     discordLogin(){window.AGTOAST&&window.AGTOAST("En el modo de prueba no se puede ingresar con Discord. Pruébalo en la web real.")},
+    googleLogin(){window.AGTOAST&&window.AGTOAST("En el modo de prueba no se puede ingresar con Google. Pruébalo en la web real.")},
     async adminDiscordHooks(){const h=db.dchooks||{};return{general:!!h.g,miembros:!!h.m,premium:!!h.p,general_tail:(h.g||"").slice(-6),miembros_tail:(h.m||"").slice(-6),premium_tail:(h.p||"").slice(-6)}},
     async adminSetDiscordHooks(g,m,p){const h=db.dchooks=db.dchooks||{};const ok=/^https:\/\/(discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/;[["g",g],["m",m],["p",p]].forEach(([k,v])=>{if(v===null||v===undefined)return;if(v&&!ok.test(v))throw new Error("Ese enlace no es un webhook de Discord");h[k]=v||null});save()},
     async discordTest(){throw new Error("En el modo de prueba no se envían mensajes a Discord. Pruébalo en la web real.")},
