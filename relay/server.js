@@ -37,6 +37,64 @@ async function loadCatalog() {
 }
 const realName = s => { s = String(s || "").trim(); if (!s || s.length > 64 || EXCL.test(s)) return null; if (catalog) return catalog.get(s.toLowerCase()) || null; return /^[\w .#+\-\/]{1,64}$/.test(s) ? s : null; };
 
+/* ---------- histórico (velas): UNA sola puerta hacia Kynex para todos los alumnos ----------
+   Límite de Kynex: 30 pedidos por minuto por token y 2 en paralelo. Aquí: máximo 24 por minuto y 2 a la vez, en fila;
+   las velas de 1 minuto se guardan en memoria por mercado y luego solo se piden los minutos nuevos. */
+const HQ = { stamps: [], running: 0, queue: [], pausedUntil: 0 };
+function kxHistory(sym, from, to) {
+  return new Promise((resolve, reject) => { HQ.queue.push({ sym, from, to, resolve, reject, at: Date.now() }); pump(); });
+}
+function pump() {
+  const now = Date.now(); HQ.stamps = HQ.stamps.filter(t => now - t < 60000);
+  while (HQ.queue.length && HQ.running < 2 && HQ.stamps.length < 24 && now >= HQ.pausedUntil && !up.stopped) {
+    const j = HQ.queue.shift();
+    if (now - j.at > 25000) { j.reject(Object.assign(new Error("ocupado"), { status: 503 })); continue; }
+    HQ.running++; HQ.stamps.push(now);
+    fetch(`${KX_HOST}/api/history/bars?symbol=${encodeURIComponent(j.sym)}&from=${j.from}&to=${j.to}`, { method: "GET", headers: { Authorization: "Bearer " + TOKEN } })
+      .then(async r => { let b = null; try { b = await r.json(); } catch (e) {}
+        if (r.status === 401 || r.status === 403) { stopUp(`Kynex respondió ${r.status} al histórico`); throw Object.assign(new Error("rechazado"), { status: 503 }); }
+        if (r.status === 429) { HQ.pausedUntil = Date.now() + 60000; log("Kynex 429 en histórico: pausa 1 min"); throw Object.assign(new Error("límite"), { status: 503 }); }
+        if (!r.ok) throw Object.assign(new Error((b && b.error) || ("Kynex " + r.status)), { status: r.status === 404 ? 404 : 502 });
+        return (b.bars || []).map(x => [x[0], +x[1], +x[2], +x[3], +x[4]]); })
+      .then(j.resolve, j.reject).finally(() => { HQ.running--; pump(); });
+  }
+  if (HQ.queue.length) setTimeout(pump, Math.max(300, HQ.pausedUntil - Date.now(), HQ.stamps.length >= 24 ? 60000 - (now - HQ.stamps[0]) + 50 : 300));
+}
+const M1 = new Map(), M1LOCK = new Map();
+const mergeBars = (A, B) => { const m = new Map(); A.forEach(b => m.set(b[0], b)); B.forEach(b => m.set(b[0], b)); return [...m.values()].sort((a, b) => a[0] - b[0]); };
+async function m1(sym, from, to) {
+  while (M1LOCK.has(sym)) { try { await M1LOCK.get(sym); } catch (e) {} }
+  const job = (async () => {
+    const now = Math.floor(Date.now() / 1000); let c = M1.get(sym);
+    if (!c) { const f0 = Math.floor(Math.min(from, now - 60 * 86400 + 120) / 60) * 60; c = { from: f0, bars: await kxHistory(sym, f0, now), at: Date.now() }; }
+    else {
+      if (from < c.from - 900) { c.bars = mergeBars(await kxHistory(sym, from, c.from), c.bars); c.from = from; }
+      if (to >= now - 120 && Date.now() - c.at > 20000) { const lt = c.bars.length ? c.bars[c.bars.length - 1][0] : c.from; c.bars = mergeBars(c.bars, await kxHistory(sym, Math.max(c.from, lt - 120), now)); c.at = Date.now(); }
+    }
+    const cut = now - 60 * 86400; if (c.from < cut) { c.bars = c.bars.filter(b => b[0] >= cut); c.from = cut; }
+    M1.delete(sym); M1.set(sym, c); while (M1.size > 60) M1.delete(M1.keys().next().value);
+    return c;
+  })();
+  M1LOCK.set(sym, job);
+  try { const c = await job; return c.bars.filter(b => b[0] >= from && b[0] <= to); } finally { M1LOCK.delete(sym); }
+}
+function aggr(bars, g) { const out = []; let cur = null;
+  for (const b of bars) { const k = Math.floor(b[0] / g) * g; if (!cur || cur[0] !== k) { cur = [k, b[1], b[2], b[3], b[4]]; out.push(cur); } else { if (b[2] > cur[2]) cur[2] = b[2]; if (b[3] < cur[3]) cur[3] = b[3]; cur[4] = b[4]; } }
+  return out; }
+async function barsHandler(req, res, u) {
+  const send = (st, j, cc) => { res.writeHead(st, { "content-type": "application/json", "cache-control": cc || "no-store", "access-control-allow-origin": "*" }); res.end(JSON.stringify(j)); };
+  if (!TOKEN_OK || up.stopped) return send(503, { error: "detenido" });
+  await loadCatalog();
+  const sym = realName(u.searchParams.get("symbol")), g = Math.round(+u.searchParams.get("g") || 60);
+  if (!sym) return send(404, { error: "unknown_symbol" });
+  if (!(g >= 60 && g <= 7 * 86400 && g % 60 === 0)) return send(400, { error: "bad_request" });
+  const now = Math.floor(Date.now() / 1000);
+  let to = Math.min(now, Math.floor(+u.searchParams.get("to") || now)), from = Math.floor(+u.searchParams.get("from") || to - 300 * g);
+  from = Math.floor(Math.max(from, now - 183 * 86400, to - 60 * 86400) / 60) * 60; if (!(to > from)) return send(400, { error: "bad_request" });
+  try { const b = await m1(sym, from, to); return send(200, { symbol: sym, g, candles: aggr(b, g) }, to >= now - 120 ? "public, max-age=10" : "public, max-age=3600"); }
+  catch (e) { return send(e.status || 502, { error: e.message }); }
+}
+
 /* ---------- conexión única con Kynex ---------- */
 const up = { ws: null, stopped: false, why: "", retry: 0, openAt: 0, sent: new Set(), lastSend: 0, t: null, idle: null, lastMsg: 0, feed: null };
 const WANT = new Map();   /* símbolo → nº de alumnos que lo ven */
@@ -104,9 +162,11 @@ async function authOk(jwt) {
 }
 
 const server = http.createServer((req, res) => {
+  if (req.method === "OPTIONS") { res.writeHead(204, { "access-control-allow-origin": "*", "access-control-allow-methods": "GET", "access-control-allow-headers": "authorization" }); return res.end(); }
+  if (req.url.startsWith("/bars")) return barsHandler(req, res, new URL(req.url, "http://x"));
   if (req.url === "/" || req.url.startsWith("/health")) {
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*" });
-    return res.end(JSON.stringify({ ok: !up.stopped && TOKEN_OK, token: TOKEN_OK, kynex: up.ws && up.ws.readyState === WebSocket.OPEN ? "conectado" : up.stopped ? "detenido" : "en espera", why: up.why || undefined, feed: up.feed, alumnos: CLIENTS.size, mercados: WANT.size }));
+    return res.end(JSON.stringify({ ok: !up.stopped && TOKEN_OK, token: TOKEN_OK, kynex: up.ws && up.ws.readyState === WebSocket.OPEN ? "conectado" : up.stopped ? "detenido" : "en espera", why: up.why || undefined, feed: up.feed, alumnos: CLIENTS.size, mercados: WANT.size, historico: { ultimo_minuto: HQ.stamps.filter(t => Date.now() - t < 60000).length, en_fila: HQ.queue.length, en_memoria: M1.size } }));
   }
   res.writeHead(404); res.end();
 });

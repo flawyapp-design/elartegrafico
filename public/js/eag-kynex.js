@@ -33,17 +33,20 @@ function activeSymbols(){return ST.on?ST.syms.map(x=>{const cat=String(x.categor
 /* ---------- histórico (velas) ---------- */
 const HC=new Map();
 async function bars(sym,g,from,to){const k=sym+"|"+g+"|"+from+"|"+to;const c=HC.get(k);if(c&&Date.now()-c.t<15000)return c.p;
-  const p=api({r:"bars",symbol:sym,g,from,to}).then(j=>{if(j.digits!=null)DIG[sym]=+j.digits;return(j.candles||[]).map(a=>({epoch:a[0],open:a[1],high:a[2],low:a[3],close:a[4]}))});
+  /* con relevo, el histórico sale de Railway (una sola puerta a Kynex, con fila y memoria para todos) */
+  const p=(ST.relay?fetch(ST.relay.replace(/^wss:/,"https:").replace(/\/ws$/,"/bars")+"?"+new URLSearchParams({symbol:sym,g,from,to})).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("Error "+r.status));return j}):api({r:"bars",symbol:sym,g,from,to})).then(j=>{if(j.digits!=null)DIG[sym]=+j.digits;return(j.candles||[]).map(a=>({epoch:a[0],open:a[1],high:a[2],low:a[3],close:a[4]}))});
   HC.set(k,{t:Date.now(),p});if(HC.size>60)HC.delete(HC.keys().next().value);p.catch(()=>HC.delete(k));return p}
 async function history(req){const sym=raw(req.ticks_history),now=Math.floor(Date.now()/1000);
   if(req.style==="ticks"){const L=(TK[sym]||[]).slice(-(req.count||1000));
     if(L.length>=20)return{history:{prices:L.map(x=>x.b),times:L.map(x=>Math.floor(x.t/1000))},pip_size:DIG[sym]};
     /* Kynex no guarda ticks viejos: se arranca con los cierres de 1 minuto */
     const C=await bars(sym,60,now-6*3600,now);return{history:{prices:C.map(c=>c.close).concat(L.map(x=>x.b)),times:C.map(c=>c.epoch).concat(L.map(x=>Math.floor(x.t/1000)))},pip_size:DIG[sym]}}
+  /* la lista de mercados pide la vela diaria de cada uno: con Bridge no se pide (serían cientos de pedidos); usa el precio en vivo */
+  if(req.granularity>=86400&&(+req.count||0)<=2&&(req.end==="latest"||req.end==null)&&!req.start){const lp=LAST[sym];return{candles:lp?[{epoch:Math.floor(lp.t/1000/86400)*86400,open:lp.b,high:lp.b,low:lp.b,close:lp.b}]:[],pip_size:DIG[sym]}}
   const g=Math.max(60,Math.round((req.granularity||60)/60)*60);let end=req.end==="latest"||req.end==null?now:Math.min(now,+req.end);
   const cnt=Math.max(1,Math.min(5000,+req.count||500));let start=req.start&&+req.start>1?+req.start:end-cnt*g;
   /* minuto exacto (mejor caché) */
-  end=req.end==="latest"||req.end==null?Math.floor(now/60)*60+59:end;start=Math.floor(start/60)*60;
+  end=req.end==="latest"||req.end==null?now:end;start=Math.floor(start/3600)*3600;
   let C=await bars(sym,g,start,Math.min(now,end));
   /* vela en curso con el último precio en vivo */
   const lp=LAST[sym];if(lp&&C.length&&(req.end==="latest"||req.end==null)){const k=C[C.length-1],bt=Math.floor(lp.t/1000/g)*g;if(bt===k.epoch){k.close=lp.b;k.high=Math.max(k.high,lp.b);k.low=Math.min(k.low,lp.b)}else if(bt>k.epoch)C.push({epoch:bt,open:k.close,high:Math.max(k.close,lp.b),low:Math.min(k.close,lp.b),close:lp.b})}
