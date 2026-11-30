@@ -1,5 +1,7 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8">
+<html lang="es"><head><meta charset="utf-8"><script>/* vuelta de Google/Discord que empezó en los charts: pasa directo a los charts con la sesión, sin mostrar la web */
+(function(){try{var h=location.hash;if(h.indexOf("access_token=")<0||localStorage.getItem("ag_oauth_back")!=="charts")return;localStorage.removeItem("ag_oauth_back");
+var u=/(^|\.)elartegrafico\.com$/.test(location.hostname)?"https://charts.elartegrafico.com/charts":"charts.html";document.documentElement.style.visibility="hidden";location.replace(u+h)}catch(e){}})();</script>
 <meta name="deriv-site-verification" content="008539e6e3d94f062b18e45b5381b69a3c9aa22a41fcdba484fd045378c7143b"><script>if(location.hostname==="charts.elartegrafico.com")location.replace("/charts"+location.search+location.hash)</script><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>El Arte Gráfico</title>
 <meta name="copyright" content="© El Arte Gráfico. Todos los derechos reservados.">

@@ -62,7 +62,7 @@ function SupabaseAPI(url,key){
           history.replaceState(null,"",location.pathname+"#entrar")}}
       if(h.includes("access_token=")){const p=new URLSearchParams(h.slice(1));const pt=p.get("provider_token");if(pt){oauthOk=true;this._dcTok=pt}
         saveSess({access_token:p.get("access_token"),refresh_token:p.get("refresh_token"),expires_at:Math.floor(Date.now()/1000)+(+p.get("expires_in")||3600),user:null});
-        recovery=p.get("type")==="recovery";history.replaceState(null,"",location.pathname+(recovery?"#nueva-clave":"#inicio"))}
+        recovery=p.get("type")==="recovery";history.replaceState(null,"",location.pathname+(/charts/.test(location.pathname)?"":(recovery?"#nueva-clave":"#inicio")))}
       if(SHARED){const rt=ckGet();
         if(!rt&&sess)saveSess(null);                       // cerró sesión en el otro sitio
         else if(rt&&(!sess||sess.refresh_token!==rt)){sess={refresh_token:rt};if(!(await refresh()))saveSess(null)}}
