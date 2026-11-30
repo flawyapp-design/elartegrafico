@@ -117,5 +117,7 @@ function close(){if(!pan)return;clearInterval(pan._t);pan.remove();pan=null;btn(
 /* marcar ya el último cierre (para el asistente) */
 async function markNow(every){const C=cfg(),g=EV[every||C.every]||3600,B=Math.floor(Date.now()/(g*1000))*g*1000;const n=await runAuto(B,g,true);return{n,at:B}}
 window.EAGCierre={markNow,init(ctx){X=ctx;cfg();setTimeout(btn,0);clearInterval(T);T=setInterval(tick,5000);tick();addEventListener("resize",()=>requestAnimationFrame(place))},
-  open,close,cfg,maskFor,_run:(B,g,f)=>runAuto(B,g,f),_tick:tick,_fi:fiDots,_fiTick:fiTick};
+  open,close,cfg,maskFor,
+  /* encender/apagar "Inicio de fractal" desde Exclusivas (solo admin) */
+  fiOn:()=>!!cfg().fi,fiSet(v,min){if(!X||!(X.isAdmin&&X.isAdmin()))return false;const C=cfg();C.fi=!!v;if(min)C.fiMin=+min;X.save();fiTick(true);if(pan)try{paint()}catch(e){}return C.fi},_run:(B,g,f)=>runAuto(B,g,f),_tick:tick,_fi:fiDots,_fiTick:fiTick};
 })();

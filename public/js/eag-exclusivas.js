@@ -16,6 +16,8 @@ const SECS=()=>[
     ["cmk","🔷","Marcar vela","Eliges una vela (por ejemplo de 1H) y en 5m o 1m ves dónde empieza, dónde termina, su máximo y su mínimo.",()=>{const k=kc();k&&k.markTool&&k.markTool(true)},true],
     ["gap","📐","Aviso de gap","Marca solos los gaps que siguen sin rellenar en 1m y otras temporalidades, y te avisa de los nuevos.",()=>window.EAGGaps&&window.EAGGaps.open(),true],
     ["eye","👁","Ver solo dibujos","Esconde las velas y deja tus zonas limpias para explicar.",()=>{const k=kc();if(k&&k.hideCandles){k.hideCandles(!k.hideCandles());X.toast(k.hideCandles()?"Velas ocultas: solo tus dibujos.":"Velas visibles otra vez.")}},true],
+    ["fi","🔵","Inicio de fractal",(()=>{const C=window.EAGCierre&&window.EAGCierre.cfg();const on=!!(C&&C.fi);return(on?"<span class=\"ex-on\">Activo</span> ":"")+"Solo admin. En H1 marca con una bolita azul la primera vela de cada serie seguida ("+((C&&C.fiMin)||2)+" o más): Boom arriba, Crash abajo. "+(on?"Toca para apagarlo.":"Toca para activarlo.")})(),
+      ()=>{const E=window.EAGCierre;if(!E||!E.fiSet)return;const v=E.fiSet(!E.fiOn());X.toast(v?"🔵 Inicio de fractal activo: bolitas azules en H1.":"Inicio de fractal apagado.")},false,()=>!!(X.isAdmin&&X.isAdmin())],
     ["spk","⚡","Contador de spikes","En el gráfico de ticks de Boom y Crash: ticks desde el último spike y su estadística.",()=>{const k=kc();try{k.setPeriod(X.per("Ticks"));X.toast("⚡ Gráfico de ticks: el contador de spikes sale arriba.")}catch(e){}}],
   ]],
   ["Para enseñar y aprender juntos",[

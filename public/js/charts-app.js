@@ -1113,7 +1113,7 @@ function start(){
     return{ok:false,need,why:mode==="replay"?"El Replay del mercado es exclusivo del plan Oro: mira el mercado vela por vela, en varias temporalidades a la vez y con operaciones simuladas.":"La Práctica guiada es exclusiva del plan Diamond: estudia con mercado real proyección, zonas, rompimientos e impulsos, con corrección al instante."}};
   /* Replay sobre los gráficos normales (todas las herramientas, todo el pasado, cambiar temporalidad mientras avanza) */
   try{window.EAGSwap&&window.EAGSwap.init({SAVE,save,toast})}catch(e){}
-  try{window.EAGExclusivas&&window.EAGExclusivas.init({SAVE,save,toast,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,per:t=>perOf(t)})}catch(e){}
+  try{window.EAGExclusivas&&window.EAGExclusivas.init({isAdmin:()=>!!(API.isAdmin&&API.isAdmin()),SAVE,save,toast,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,per:t=>perOf(t)})}catch(e){}
   /* Bridge: si el servidor tiene el token y tienes acceso, se agregan sus mercados a la lista (pestaña Bridge) */
   try{window.EAGKynex&&ready.then(()=>window.EAGKynex.init(async()=>{try{return await API.accessToken()}catch(e){return null}})).then(st=>{if(!st||!st.on)return;
     SYMS=SYMS.filter(x=>x.market!=="bridge").concat(window.EAGKynex.activeSymbols().map(norm));idx();document.body.classList.add("kx-on");try{renderTabs()}catch(e){}try{renderList()}catch(e){}
