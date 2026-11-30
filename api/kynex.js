@@ -13,7 +13,10 @@ const SB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsIn
 const BASE = "https://wsticks.kynex.trade:45896";
 const TOKEN_RX = /^wsq_[A-Za-z0-9_-]{43}$/;
 const tok = () => String(process.env.KYNEX_TOKEN || "").trim();
-const PUBLIC = process.env.KYNEX_PUBLIC === "1"; /* histórico para todos (con caché). Por defecto solo administradores */
+const PUBLIC = process.env.KYNEX_PUBLIC === "1";
+/* Boom y Crash ya llegan de Deriv: no se piden a Kynex (menos consultas). Se puede cambiar con KYNEX_EXCLUDE (expresión regular) */
+const EXCL = (() => { try { return new RegExp(process.env.KYNEX_EXCLUDE || "^(boom|crash)(?![a-z])", "i"); } catch (e) { return /^(boom|crash)(?![a-z])/i; } })();
+const allowed = s => !EXCL.test(String(s.symbol || "")) && !EXCL.test(String(s.description || "")); /* histórico para todos (con caché). Por defecto solo administradores */
 
 let pausedUntil = 0, pauseWhy = "";            /* tras un 401/403 no se vuelve a tocar Kynex en un rato */
 let inflight = 0;                               /* el histórico admite 2 en paralelo en todo su servicio */
@@ -111,7 +114,7 @@ module.exports = async (req, res) => {
     if (r === "symbols") {
       const x = await symbols(); if (x.status !== 200) return res.status(x.status === 401 ? 503 : x.status).json(x.j);
       res.setHeader("Cache-Control", PUBLIC ? "public, s-maxage=1800, stale-while-revalidate=3600" : "private, max-age=600");
-      return res.json({ symbols: (x.j.symbols || []).map(s => ({ symbol: s.symbol, category: s.category, digits: s.digits, description: s.description })) });
+      return res.json({ symbols: (x.j.symbols || []).filter(allowed).map(s => ({ symbol: s.symbol, category: s.category, digits: s.digits, description: s.description })) });
     }
 
     if (r === "bars") {
@@ -119,7 +122,7 @@ module.exports = async (req, res) => {
       if (!sym || sym.length > 64 || !(g >= 60 && g <= 7 * 86400 && g % 60 === 0)) return res.status(400).json({ error: "bad_request" });
       /* solo símbolos que existen en el catálogo (nada de pedidos a ciegas) */
       const c = await symbols(); if (c.status !== 200) return res.status(c.status === 401 ? 503 : c.status).json(c.j);
-      const real = (c.j.symbols || []).find(s => String(s.symbol).toLowerCase() === sym.toLowerCase()); if (!real) return res.status(404).json({ error: "unknown_symbol" });
+      const real = (c.j.symbols || []).find(s => String(s.symbol).toLowerCase() === sym.toLowerCase()); if (!real || !allowed(real)) return res.status(404).json({ error: "unknown_symbol" });
       const now = Math.floor(Date.now() / 1000), oldest = now - 183 * 86400;
       let to = Math.min(now, Math.floor(+q.to || now)), from = Math.floor(+q.from || (to - 300 * g));
       from = Math.max(from, oldest, to - 60 * 86400); /* máximo 60 días de velas de 1 minuto por pedido */

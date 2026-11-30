@@ -22,7 +22,7 @@ async function api(q){const t=await authTok();const r=await fetch("/api/kynex?"+
 
 async function init(getTok){authTok=getTok||authTok;if(ST.checked)return ST;ST.checked=true;
   try{const s=await api({r:"status"});ST.relay=s.relay||null;if(!s.token){ST.why="Falta KYNEX_TOKEN en Vercel.";return ST}
-    const j=await api({r:"symbols"});ST.syms=(j.symbols||[]).map(x=>{DIG[x.symbol]=+x.digits||2;return x});ST.on=ST.syms.length>0}
+    const j=await api({r:"symbols"});ST.syms=(j.symbols||[]).filter(x=>!/^(boom|crash)(?![a-z])/i.test(x.symbol)&&!/^(boom|crash)(?![a-z])/i.test(x.description||"")).map(x=>{DIG[x.symbol]=+x.digits||2;return x});ST.on=ST.syms.length>0}
   catch(e){ST.why=e.message;ST.on=false}
   return ST}
 

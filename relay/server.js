@@ -19,6 +19,8 @@ const SB_URL = process.env.SUPABASE_URL || "https://animmecpzvhvnwzjljxg.supabas
 const SB_ANON = process.env.SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFuaW1tZWNwenZodm53empsanhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQxOTI0OTQsImV4cCI6MjEwOTc2ODQ5NH0.yHoJUR4e_eN29TRcKFclNyUgR2g0Glk_IARbJ8438Nc";
 const REQUIRE_AUTH = process.env.REQUIRE_AUTH !== "0";
 const MAX_SYMS_CLIENT = 40, MAX_CONN_IP = 12, MAX_CLIENTS = 3000;
+/* Boom y Crash ya vienen de Deriv: no se piden a Kynex */
+const EXCL = (() => { try { return new RegExp(process.env.KYNEX_EXCLUDE || "^(boom|crash)(?![a-z])", "i"); } catch (e) { return /^(boom|crash)(?![a-z])/i; } })();
 const TOKEN_OK = /^wsq_[A-Za-z0-9_-]{43}$/.test(TOKEN);
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
@@ -30,10 +32,10 @@ async function loadCatalog() {
   try {
     const r = await fetch(KX_HOST + "/api/symbols", { method: "GET", headers: { Authorization: "Bearer " + TOKEN } });
     if (r.status === 401 || r.status === 403) { stopUp(`Kynex respondió ${r.status} al catálogo`); return; }
-    if (r.ok) { const j = await r.json(); catalog = new Map((j.symbols || []).map(s => [String(s.symbol).toLowerCase(), s.symbol])); catalogAt = Date.now(); log("catálogo:", catalog.size, "símbolos"); }
+    if (r.ok) { const j = await r.json(); catalog = new Map((j.symbols || []).filter(s => !EXCL.test(String(s.symbol || "")) && !EXCL.test(String(s.description || ""))).map(s => [String(s.symbol).toLowerCase(), s.symbol])); catalogAt = Date.now(); log("catálogo:", catalog.size, "símbolos"); }
   } catch (e) { log("catálogo falló:", e.message); } finally { catalogBusy = false; }
 }
-const realName = s => { s = String(s || "").trim(); if (!s || s.length > 64) return null; if (catalog) return catalog.get(s.toLowerCase()) || null; return /^[\w .#+\-\/]{1,64}$/.test(s) ? s : null; };
+const realName = s => { s = String(s || "").trim(); if (!s || s.length > 64 || EXCL.test(s)) return null; if (catalog) return catalog.get(s.toLowerCase()) || null; return /^[\w .#+\-\/]{1,64}$/.test(s) ? s : null; };
 
 /* ---------- conexión única con Kynex ---------- */
 const up = { ws: null, stopped: false, why: "", retry: 0, openAt: 0, sent: new Set(), lastSend: 0, t: null, idle: null, lastMsg: 0, feed: null };
