@@ -998,7 +998,7 @@ function start(){
     list.classList.toggle("sortable",tab==="fav"&&!k);
     let lastCat="";const kxBar=isBr?`<div class="kxf">${KXF.filter(([f])=>SYMS.some(s=>s.submarket==="bridge_"+f)).map(([f,t])=>`<button data-kf="${f}" class="${SAVE.kxFam===f?"on":""}">${t}</button>`).join("")}</div>`:"";
     list.innerHTML=kxBar+(a.length?a.map(s=>{const h=isBr&&s.submarket_display_name!==lastCat?`<div class="kxh">${esc(lastCat=s.submarket_display_name)}</div>`:"";return h+`<div class="sy" data-s="${esc(s.symbol)}"><b>${SAVE.fav.includes(s.symbol)?'<span class="fv on" title="Quitar de favoritos">★</span>':'<span class="fv" title="Agregar a favoritos">☆</span>'} ${esc(s.display_name)}</b><span class="p" data-p></span><small>${esc(s.symbol)}${s.exchange_is_open===0?" · cerrado":""}</small><span class="c" data-c></span></div>`}).join("")
-      :`<p style="color:var(--dim);padding:8px">${tab==="fav"?"Toca ☆ en cualquier mercado para agregarlo aquí.":"No hay mercados con ese nombre."}</p>`);
+      :`<p style="color:var(--dim);padding:8px">${tab==="fav"?"Toca ☆ en cualquier mercado para agregarlo aquí.":tab==="br"&&!k&&!document.body.classList.contains("kx-on")?"Cargando mercados de Bridge…":"No hay mercados con ese nombre."}</p>`);
     list.querySelectorAll(".kxf button").forEach(b=>b.onclick=()=>{SAVE.kxFam=b.dataset.kf;save();renderList()});
     list.querySelectorAll(".sy").forEach(r=>{r.onclick=e=>{const s=r.dataset.s;
       if(e.target.classList.contains("fv"))return toggleFav(s);
@@ -1115,7 +1115,7 @@ function start(){
   try{window.EAGExclusivas&&window.EAGExclusivas.init({SAVE,save,toast,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,per:t=>perOf(t)})}catch(e){}
   /* Bridge: si el servidor tiene el token y tienes acceso, se agregan sus mercados a la lista (pestaña Bridge) */
   try{window.EAGKynex&&ready.then(()=>window.EAGKynex.init(async()=>{try{return await API.accessToken()}catch(e){return null}})).then(st=>{if(!st||!st.on)return;
-    SYMS=SYMS.filter(x=>x.market!=="bridge").concat(window.EAGKynex.activeSymbols().map(norm));idx();document.body.classList.add("kx-on");try{renderTabs()}catch(e){}
+    SYMS=SYMS.filter(x=>x.market!=="bridge").concat(window.EAGKynex.activeSymbols().map(norm));idx();document.body.classList.add("kx-on");try{renderTabs()}catch(e){}try{renderList()}catch(e){}
     panes.forEach(p=>{try{const t=p.kc.getSymbol().ticker;if(window.EAGKynex.isKX(t)&&bySym[t])p.kc.setSymbol(info(bySym[t]))}catch(e){}})}).catch(()=>{})}catch(e){}
   try{window.EAGArte&&window.EAGArte.init({candles:(tk,g,n)=>getCandles(tk,g,"latest",n),SAVE,save,toast,isAdmin:()=>!!(API.isAdmin&&API.isAdmin()),token:async()=>{try{return await API.accessToken()}catch(e){return null}},
     active:()=>panes[active]||panes[0],host:()=>pop.parentNode,setSym:t=>setSym(t),per:t=>perFind(t),markets:()=>SYMS.map(s=>({t:s.symbol,n:s.display_name})),
