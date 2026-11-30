@@ -1286,7 +1286,7 @@ function start(){
       <div class="seg">${[["mtf","En Multi-TF"],["vela","Junto a la vela"],["regla","En la regla"],["off","Oculto"]].map(([v,t])=>`<button data-cd="${v}" class="${(c.cd||"mtf")===v?"on":""}">${t}</button>`).join("")}</div>
       <div class="slabel">Mostrar</div>`+[["grid","Cuadrícula","Líneas de fondo para ubicar precios y horas."],["axis","Ejes de precio y hora","La escala de precios a la derecha y las horas abajo."],["last","Línea del último precio","Línea punteada y etiqueta con el precio actual."],["hl","Máximo y mínimo visibles","Marca el precio más alto y más bajo de lo que estás viendo."],["cross","Cruz del cursor","Líneas que siguen al mouse con precio y hora exactos."]].map(([k,t,d])=>row(t,d,tog(`data-k="${k}"`,c[k]))).join("")
       +`<div class="slabel">Dibujos</div>`+row("Dibujos nuevos solo en su temporalidad","Lo que dibujes se verá solo en la temporalidad donde lo hiciste (por ejemplo, tus zonas de H1 no aparecen en M1). Cada dibujo se puede cambiar después en su pestaña «Visibilidad».",tog('data-k="drawTf"',c.drawTf))
-      +`<div class="slabel">Zonas automáticas</div>`+row("Soportes y resistencias automáticos"+(LOCK.az?" 🔒":""),"Marca solas las zonas donde el precio rebotó 2 o más veces (hasta 3 arriba y 3 abajo). Se actualizan cada 15 segundos. Son una ayuda: confírmalas con tu análisis.",tog('data-k="az"',!!c.az&&!FREE))
+      +`<div class="slabel">Zonas automáticas</div>`+row("Soportes y resistencias automáticos"+(LOCK.az?" 🔒":""),"Marca solas las zonas donde el precio rebotó 2 o más veces (hasta 3 arriba y 3 abajo). Se actualizan cada 15 segundos. Son una ayuda: confírmalas con tu análisis.",tog('data-k="az"',!!c.az&&!LOCK.az))
       +`<div class="slabel">Gráfico de ticks</div>`+[["ticks","Botón «Ticks»","Gráfico donde cada punto es un movimiento del precio, como el gráfico de ticks de MT5."],["spk","Contador de spikes (Boom y Crash)","En el gráfico de ticks: cuántos ticks van desde el último spike y la estadística. Es estadística, no predicción."]].map(([k,t,d])=>row(t,d,tog(`data-k="${k}"`,c[k]!==false))).join("");
     if(cat==="marca")return`<h3>Marca de agua</h3><p class="shelp">Ideal para tus lives: se ve el mercado, la temporalidad y tu marca de fondo.</p>
       ${row("Mostrar mercado y temporalidad","La marca EL ARTE GRÁFICO siempre se ve; esto quita o pone el nombre del mercado.",tog('data-k="wm"',c.wm))}
@@ -1385,10 +1385,29 @@ function start(){
       alarma:(c,o,t)=>{for(let k=0;k<6;k++)tone(c,o,k%2?660:880,t+k*.16,.15,"square",.28)},
       sirena:(c,o,t)=>{tone(c,o,600,t,.45,"sawtooth",.28,1400);tone(c,o,600,t+.5,.45,"sawtooth",.28,1400)},
       spike:(c,o,t)=>{tone(c,o,140,t,.25,"sine",.9,60);tone(c,o,1568,t+.05,.5,"triangle",.5);tone(c,o,2093,t+.18,.6,"triangle",.45)}};
-    const NAMES=[["campana","Campana"],["ding","Ding"],["moneda","Moneda"],["alarma","Alarma"],["sirena","Sirena"],["spike","Golpe + ping"],["no","Sin sonido"]];
-    function play(k,vol){if(!k||k==="no"||!LIB[k])return;const c=ctx();if(!c)return;const v=Math.max(0,Math.min(1,(vol==null?80:vol)/100));if(!v)return;
-      const g=c.createGain();g.gain.value=v;g.connect(c.destination);try{LIB[k](c,g,c.currentTime+.02)}catch(e){}}
-    return{play,NAMES}})();
+    const BASE=[["campana","Campana"],["ding","Ding"],["moneda","Moneda"],["alarma","Alarma"],["sirena","Sirena"],["spike","Golpe + ping"]];
+    /* sonidos personalizados: se suben desde Alertas y se guardan en este navegador (IndexedDB). Clave "u:<id>".
+       Si en otro dispositivo no está ese sonido, suena la Campana. Máx. 2 MB por archivo y suenan hasta 12 s. */
+    let CUS=[];const DEC=new Map(),MAXB=2*1024*1024,MAXS=12;
+    const idb=()=>new Promise((ok,ko)=>{try{const r=indexedDB.open("eag_snd",1);r.onupgradeneeded=()=>r.result.createObjectStore("s",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}catch(e){ko(e)}});
+    const tx=(mode,fn)=>idb().then(db=>new Promise((ok,ko)=>{const t=db.transaction("s",mode),st=t.objectStore("s");const r=fn(st);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>ko(t.error)}));
+    const loadList=()=>tx("readonly",st=>st.getAll()).then(a=>{CUS=(a||[]).map(x=>({id:x.id,name:x.name})).sort((x,y)=>x.id.localeCompare(y.id))}).catch(()=>{CUS=[]});
+    const ready=loadList();
+    async function buf(id){if(DEC.has(id))return DEC.get(id);const c=ctx();if(!c)return null;const rec=await tx("readonly",st=>st.get(id)).catch(()=>null);if(!rec||!rec.buf)return null;
+      const b=await new Promise((ok,ko)=>{try{const p=c.decodeAudioData(rec.buf.slice(0),ok,ko);p&&p.then&&p.then(ok,ko)}catch(e){ko(e)}}).catch(()=>null);if(b)DEC.set(id,b);return b}
+    function names(){return BASE.concat(CUS.map(x=>["u:"+x.id,"🎵 "+x.name]),[["no","Sin sonido"]])}
+    function play(k,vol){if(!k||k==="no")return;const c=ctx();if(!c)return;const v=Math.max(0,Math.min(1,(vol==null?80:vol)/100));if(!v)return;
+      if(String(k).startsWith("u:")){const id=k.slice(2);buf(id).then(b=>{if(!b){play("campana",vol);return}const s=c.createBufferSource(),g=c.createGain();s.buffer=b;g.gain.value=v;s.connect(g);g.connect(c.destination);
+        try{s.start();if(b.duration>MAXS){g.gain.setValueAtTime(v,c.currentTime+MAXS-.4);g.gain.linearRampToValueAtTime(0.0001,c.currentTime+MAXS);s.stop(c.currentTime+MAXS+.05)}}catch(e){}});return}
+      if(!LIB[k])return;const g=c.createGain();g.gain.value=v;g.connect(c.destination);try{LIB[k](c,g,c.currentTime+.02)}catch(e){}}
+    async function add(file){if(!file)throw new Error("Elige un archivo de audio.");if(file.size>MAXB)throw new Error("El archivo pesa más de 2 MB. Usa un sonido más corto (MP3, WAV, OGG o M4A).");
+      const ab=await file.arrayBuffer();const c=ctx();if(!c)throw new Error("Este navegador no puede reproducir sonidos.");
+      const b=await new Promise((ok,ko)=>{try{const p=c.decodeAudioData(ab.slice(0),ok,ko);p&&p.then&&p.then(ok,ko)}catch(e){ko(e)}}).catch(()=>null);if(!b)throw new Error("No pude leer ese audio. Prueba con MP3, WAV, OGG o M4A.");
+      const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),name=(file.name||"Sonido").replace(/\.[a-z0-9]+$/i,"").slice(0,30)||"Sonido";
+      await tx("readwrite",st=>st.put({id,name,buf:ab}));DEC.set(id,b);await loadList();return"u:"+id}
+    async function del(id){await tx("readwrite",st=>st.delete(id)).catch(()=>{});DEC.delete(id);await loadList()}
+    return{play,names,add,del,ready,custom:()=>CUS.slice()}})();
+  SND.ready.then(()=>{try{const o=document.querySelector(".snd");o&&window.__sndRe&&window.__sndRe()}catch(e){}});
   const SCFG=()=>{SAVE.snd=Object.assign({al:"campana",vol:80},SAVE.snd||{});SAVE.snd.sp=Object.assign({on:false,syms:[],snd:"spike",min:0},SAVE.snd.sp||{});return SAVE.snd};
   /* avisos con la página de fondo: notificación del sistema (si ya diste permiso) */
   const sysNote=(title,body,tag)=>{try{if(!document.hidden||!("Notification" in window)||Notification.permission!=="granted")return;navigator.serviceWorker&&navigator.serviceWorker.ready.then(r=>r.showNotification(title,{body,tag,icon:"/assets/icon-192.png",badge:"/assets/badge-72.png",renotify:true,data:{url:location.href}})).catch(()=>{})}catch(e){}};
@@ -1436,7 +1455,7 @@ function start(){
       if(o.on!=null)c.on=!!o.on;if(o.show!=null)c.show=!!o.show;if(o.min!=null)c.min=Math.max(0,+o.min||0);save();WATCH.sync();return this.state()},
     nm:t=>WATCH.nm(t),ok:t=>WATCH.bc(t)!=null};
   setTimeout(()=>{try{WATCH.sync()}catch(e){}},1500);
-  function sndBlock(){const c=SCFG(),sp=c.sp,cur=curSym(active),opts=v=>SND.NAMES.map(([k,n])=>`<option value="${k}"${k===v?" selected":""}>${n}</option>`).join("");
+  function sndBlock(){const c=SCFG(),sp=c.sp,cur=curSym(active),opts=v=>SND.names().map(([k,n])=>`<option value="${k}"${k===v?" selected":""}>${n}</option>`).join("");
     /* mercados para vigilar, por grupos: Boom y Crash, Bridge, otros sintéticos de Deriv y los que ya vigilas de otros grupos */
     const all=Object.keys(bySym),isBC=t=>/^(BOOM|CRASH)/.test(t),isBr=t=>/^KX_/.test(t)&&/bridge_(syn|lion)/.test(bySym[t].submarket||""),isSyn=t=>!isBC(t)&&!/^KX_/.test(t)&&bySym[t].market==="synthetic_index";
     const byName=(a,b)=>WATCH.nm(a).localeCompare(WATCH.nm(b),"es",{numeric:true});
@@ -1449,6 +1468,10 @@ function start(){
       <div class="sndr"><label class="af"><span>Sonido de las alertas</span><select data-snd="al">${opts(c.al)}</select></label><button class="btn sm" data-sndt="al">▶ Probar</button></div>
       <label class="af"><span>Volumen: <b data-volv>${c.vol}%</b></span><input type="range" min="0" max="100" step="5" value="${c.vol}" data-vol></label>
       <p class="shelp">Suena en esta página cuando se dispara una alerta (además de la notificación al celular). En el celular, la notificación usa el sonido del teléfono.</p>
+      <div class="slabel">🎵 Tus sonidos</div>
+      <p class="shelp">Sube tu propio sonido (MP3, WAV, OGG o M4A, hasta 2 MB) y elígelo arriba o en el vigilante de spikes. Queda guardado en este navegador; en otro dispositivo, si no lo subes allá también, suena la Campana.</p>
+      <div class="sndu">${SND.custom().map(x=>`<div class="sndu-r"><span>🎵 ${esc(x.name)}</span><button class="btn sm" data-sndp="u:${esc(x.id)}" title="Probar">▶</button><button class="btn sm" data-snduse="u:${esc(x.id)}">Usar en alertas</button><button class="btn sm" data-sndspk="u:${esc(x.id)}">Usar en spikes</button><button class="btn sm sndx" data-snddel="${esc(x.id)}" title="Borrar" aria-label="Borrar ${esc(x.name)}">✕</button></div>`).join("")}
+        <label class="btn sm gold sndup">＋ Subir sonido<input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac" data-sndfile hidden></label></div>
       <div class="slabel">⚡ Vigilante de spikes (en vivo)</div>
       <p class="shelp">Elige en qué mercado estás y te suena <b>apenas sale un spike</b> (la vela de M5 que lo marca), con la página abierta, aunque estés en otra pestaña.</p>
       ${row("Vigilar spikes","Activa el sonido de spikes en los mercados marcados abajo.",tog("data-spon",sp.on))}
@@ -1458,7 +1481,13 @@ function start(){
       ${row("Mostrarme el gráfico","Cuando salga el spike en otro mercado, te lo pone en pantalla. Si ya lo estás viendo, no te mueve nada: solo lo resalta.",tog("data-spshow",sp.show!==false))}
       <label class="af"><span>Tamaño mínimo del spike (puntos, opcional)</span><input type="number" min="0" step="any" data-spmin value="${+sp.min>0?sp.min:""}" placeholder="Automático"></label>
     </div>`}
-  function sndWire(ov,re){const c=()=>SCFG();
+  function sndWire(ov,re){const c=()=>SCFG();window.__sndRe=re;
+    const fi=ov.querySelector("[data-sndfile]");fi&&(fi.onchange=async()=>{const f=fi.files&&fi.files[0];fi.value="";if(!f)return;
+      try{const k=await SND.add(f);c().al=k;save();SND.play(k,c().vol);toast("🎵 Sonido agregado y puesto para las alertas");re()}catch(e){toast(esc(e.message||"No se pudo subir el sonido"))}});
+    ov.querySelectorAll("[data-sndp]").forEach(b=>b.onclick=()=>SND.play(b.dataset.sndp,c().vol));
+    ov.querySelectorAll("[data-snduse]").forEach(b=>b.onclick=()=>{c().al=b.dataset.snduse;save();SND.play(c().al,c().vol);toast("Sonido puesto para las alertas");re()});
+    ov.querySelectorAll("[data-sndspk]").forEach(b=>b.onclick=()=>{c().sp.snd=b.dataset.sndspk;save();SND.play(c().sp.snd,c().vol);toast("Sonido puesto para los spikes");re()});
+    ov.querySelectorAll("[data-snddel]").forEach(b=>b.onclick=async()=>{const id=b.dataset.snddel,k="u:"+id;await SND.del(id);if(c().al===k)c().al="campana";if(c().sp.snd===k)c().sp.snd="spike";save();toast("Sonido borrado");re()});
     ov.querySelectorAll("select[data-snd]").forEach(sl=>sl.onchange=()=>{if(sl.dataset.snd==="al")c().al=sl.value;else c().sp.snd=sl.value;save();SND.play(sl.value,c().vol)});
     ov.querySelectorAll("[data-sndt]").forEach(b=>b.onclick=()=>SND.play(b.dataset.sndt==="al"?c().al:c().sp.snd,c().vol));
     const vr=ov.querySelector("[data-vol]");vr&&(vr.oninput=()=>{c().vol=+vr.value;ov.querySelector("[data-volv]").textContent=vr.value+"%";save()},vr.onchange=()=>SND.play(c().al,c().vol));

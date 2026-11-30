@@ -1212,8 +1212,13 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
   function rebuildGuest(){guest={};Object.keys(guestG).forEach(g=>{const L=guestG[g]||{};Object.keys(L).forEach(k=>{guest[g==="__auto"?k:g+":"+k]=L[k]})});paintGuest()}
   /* no se rehacen las capas (zonas automáticas, clase) mientras estás dibujando o arrastrando: eso cortaba tu dibujo */
   let guestWait=0,ptrIsDown=false;
-  chartEl.addEventListener("pointerdown",()=>{ptrIsDown=true},true);addEventListener("pointerup",()=>{ptrIsDown=false},true);addEventListener("pointercancel",()=>{ptrIsDown=false},true);
-  function paintGuest(){if(drawingId||ttWait||ptrIsDown||brushOn){clearTimeout(guestWait);guestWait=setTimeout(paintGuest,900);return}clearTimeout(guestWait);bulk=true;guestIds.forEach(id=>{try{chart.removeOverlay(id)}catch(e){}OVSYM.delete(id)});bulk=false;guestIds=[];if(!ready)return;
+  /* el "clic presionado" se suelta en cualquier caso (en Windows a veces no llega el pointerup: clic derecho, salir de la ventana, táctil),
+     y nunca dura más de 8 s: antes podía quedar pegado y las zonas automáticas no se podían prender ni apagar */
+  let ptrAt=0;const ptrUp=()=>{ptrIsDown=false};
+  chartEl.addEventListener("pointerdown",()=>{ptrIsDown=true;ptrAt=Date.now()},true);
+  ["pointerup","pointercancel","blur","contextmenu","dragend","lostpointercapture"].forEach(ev=>addEventListener(ev,ptrUp,true));
+  document.addEventListener("visibilitychange",ptrUp);
+  function paintGuest(){if(ptrIsDown&&Date.now()-ptrAt>8000)ptrIsDown=false;if(drawingId||ttWait||ptrIsDown||brushOn){clearTimeout(guestWait);guestWait=setTimeout(paintGuest,900);return}clearTimeout(guestWait);bulk=true;guestIds.forEach(id=>{try{chart.removeOverlay(id)}catch(e){}OVSYM.delete(id)});bulk=false;guestIds=[];if(!ready)return;
     Object.keys(guest).forEach(k=>(guest[k]||[]).forEach(d=>{if(!d||!d.name||!Array.isArray(d.points)||!d.points.length||!d.points.every(p=>p&&p.timestamp))return;
       let pts=d.points;if(BOX.test(d.name)&&pts.length===2)pts=boxPts(pts[0],pts[1]).map(p=>({timestamp:p.timestamp,value:p.value}));
       /* los dibujos de otros (clase, gráfico compartido, idea, zonas automáticas) no se pueden mover, y arrastrar encima de ellos mueve el gráfico */
@@ -1290,6 +1295,8 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     setTimeout(renderAlerts,0);
     (loadD()[sym.ticker]||[]).forEach(d=>{if(d.points&&d.points.every(p=>p.timestamp))makeOverlay(d,false)});guestIds=[];paintGuest()}
   o.reloadDrawings=()=>{if(ready)restoreDrawings()};
+  /* al prender o apagar los soportes y resistencias desde Configuración, se aplica al instante (antes esperaba hasta 15 s) */
+  o.refreshAuto=()=>{azKey=null;refreshAuto()};
   /* alertas de este mercado dibujadas como líneas naranjas punteadas */
   let alertIds=[];
   /* precio actual en la regla, por debajo de todo lo marcado (ver eagLastPx) */
