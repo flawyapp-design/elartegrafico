@@ -12,6 +12,9 @@ const isKX=s=>typeof s==="string"&&s.startsWith(P);
 const raw=s=>s.slice(P.length);
 let ST={on:false,checked:false,why:"",syms:[],relay:null};
 let authTok=async()=>null;
+/* los gráficos que ya estaban en un mercado de Bridge al recargar piden velas antes de que cargue la lista: esperan aquí */
+let doneRes;const initDone=new Promise(r=>doneRes=r);
+const waitInit=()=>ST.checked&&!ST.loading?Promise.resolve():Promise.race([initDone,new Promise(r=>setTimeout(r,20000))]);
 const DIG={};                         /* decimales por símbolo */
 const LAST={};                        /* último precio por símbolo: {b,t} */
 const TK={};                          /* ticks recientes por símbolo (para el gráfico de ticks) */
@@ -20,11 +23,11 @@ const TK={};                          /* ticks recientes por símbolo (para el g
 async function api(q){const t=await authTok();const r=await fetch("/api/kynex?"+new URLSearchParams(q),{headers:t?{authorization:"Bearer "+t}:{}});
   const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.message||j.error||("Error "+r.status));e.code=j.error;e.status=r.status;throw e}return j}
 
-async function init(getTok){authTok=getTok||authTok;if(ST.checked)return ST;ST.checked=true;
+async function init(getTok){authTok=getTok||authTok;if(ST.checked&&!ST.loading)return ST;if(ST.loading)return initDone.then(()=>ST);ST.checked=true;ST.loading=true;
   try{const s=await api({r:"status"});ST.relay=s.relay||null;if(!s.token){ST.why="Falta KYNEX_TOKEN en Vercel.";return ST}
     const j=await api({r:"symbols"});ST.syms=(j.symbols||[]).filter(x=>!/\\(C & B Indices|V Indices)$/i.test(x.category||"")).filter(x=>!/^(boom|crash)(?![a-z])/i.test(x.symbol)&&!/^(boom|crash)(?![a-z])/i.test(x.description||"")).map(x=>{DIG[x.symbol]=+x.digits||2;return x});ST.on=ST.syms.length>0}
   catch(e){ST.why=e.message;ST.on=false}
-  return ST}
+  ST.loading=false;doneRes();return ST}
 
 /* mercados en el formato de Deriv (active_symbols) */
 /* familia de cada mercado (para los botones dentro de la pestaña Bridge) */
@@ -115,10 +118,10 @@ function unsub(key){if(L_SUBS.delete(key))schedule()}
 /* ---------- envoltura del canal de precios ---------- */
 function wrap(feed){if(!feed||feed.__kx)return feed;const subs=new Set();
   const W={__kx:true,
-    ask(o,ms){if(o&&isKX(o.ticks_history)){if(!ST.on)return Promise.reject(new Error("Bridge no disponible"));return history(o)}
+    ask(o,ms){if(o&&isKX(o.ticks_history))return waitInit().then(()=>{if(!ST.on)throw new Error("Bridge no disponible");return history(o)});
       if(o&&o.active_symbols)return feed.ask(o,ms).then(m=>{if(ST.on&&m&&Array.isArray(m.active_symbols))m=Object.assign({},m,{active_symbols:m.active_symbols.concat(activeSymbols())});return m});
       return feed.ask(o,ms)},
-    sub(key,req,on,err){const s=req&&(req.ticks||req.ticks_history);if(isKX(s)){subs.add(key);return sub(key,req,on,err)}return feed.sub(key,req,on,err)},
+    sub(key,req,on,err){const s=req&&(req.ticks||req.ticks_history);if(isKX(s)){subs.add(key);if(ST.on)return sub(key,req,on,err);waitInit().then(()=>{if(subs.has(key))sub(key,req,on,err)});return}return feed.sub(key,req,on,err)},
     unsub(key){if(subs.has(key)){subs.delete(key);return unsub(key)}return feed.unsub(key)},
     has(key){return subs.has(key)?L_SUBS.has(key):feed.has(key)},
     pause(){return feed.pause()},resume(){return feed.resume()},paused(){return feed.paused()}};
