@@ -1407,6 +1407,7 @@ function start(){
       await tx("readwrite",st=>st.put({id,name,buf:ab}));DEC.set(id,b);await loadList();return"u:"+id}
     async function del(id){await tx("readwrite",st=>st.delete(id)).catch(()=>{});DEC.delete(id);await loadList()}
     return{play,names,add,del,ready,custom:()=>CUS.slice()}})();
+  window.__sndPlay=(k,v)=>SND.play(k,v);
   SND.ready.then(()=>{try{const o=document.querySelector(".snd");o&&window.__sndRe&&window.__sndRe()}catch(e){}});
   const SCFG=()=>{SAVE.snd=Object.assign({al:"campana",vol:80},SAVE.snd||{});SAVE.snd.sp=Object.assign({on:false,syms:[],snd:"spike",min:0},SAVE.snd.sp||{});return SAVE.snd};
   /* avisos con la página de fondo: notificación del sistema (si ya diste permiso) */

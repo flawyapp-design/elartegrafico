@@ -36,7 +36,9 @@ const LIB={
   llamado:(c,o,t)=>{for(let k=0;k<3;k++){const b=t+k*.85;tone(c,o,523,b,.22,"square",.22);tone(c,o,659,b+.18,.22,"square",.22);tone(c,o,784,b+.36,.42,"square",.24);tone(c,o,1568,b+.36,.42,"sine",.18)}},
   spike:(c,o,t)=>{tone(c,o,140,t,.25,"sine",.9,60);tone(c,o,1568,t+.05,.5,"triangle",.5);tone(c,o,2093,t+.18,.6,"triangle",.45)}};
 const SNDS=[["campana","Campana"],["ding","Ding"],["moneda","Moneda"],["exito","Éxito"],["error","Error"],["pop","Pop"],["aviso","Aviso"],["alarma","Alarma"],["sirena","Sirena"],["spike","Golpe + ping"],["llamado","Llamado (largo)"],["no","Sin sonido"]];
-function play(k,vol){if(!k||k==="no"||!LIB[k])return;const c=actx();if(!c)return;const v=Math.max(0,Math.min(1,(vol==null?cfg().vol:vol)/100));if(!v)return;
+function play(k,vol){/* sonidos que el usuario subió (Alertas → Tus sonidos): los reproduce EAG Charts */
+  if(k&&String(k).startsWith("u:")){if(typeof window.__sndPlay==="function"){try{window.__sndPlay(k,vol==null?cfg().vol:vol);return}catch(e){}}k="campana"}
+  if(!k||k==="no"||!LIB[k])return;const c=actx();if(!c)return;const v=Math.max(0,Math.min(1,(vol==null?cfg().vol:vol)/100));if(!v)return;
   const g=c.createGain();g.gain.value=v;g.connect(c.destination);try{LIB[k](c,g,c.currentTime+.02)}catch(e){}}
 
 /* ---------- tarjetas: TODO sale arriba al centro, estilo notificación de celular ----------
