@@ -232,7 +232,7 @@ function paintPanel(){if(!panel)return;{const of=panel.querySelector("[data-find
   const grs=[GEN].concat([...GROUPS.keys()]).map(id=>Object.assign({room:id},threads.find(t=>t.room===id)||{}));
   const dms=threads.filter(t=>!isGrp(t.room));
   panel.innerHTML=`<div class="sp-h"><b>Comunidad</b><span class="sp-on"><i></i>${people.length} en los charts</span><button class="sx" data-min title="Minimizar (queda en la burbuja)">—</button><button class="sx" data-x title="Cerrar">✕</button></div>
-  <div class="sp-tabs"><button data-tab="chats" class="${tab==="chats"?"on":""}">Chats${unread?` <em>${unread>9?"9+":unread}</em>`:""}</button><button data-tab="people" class="${tab==="people"?"on":""}">Conectados <small>${people.length}</small></button><button data-tab="cfg" class="${tab==="cfg"?"on":""}" title="Opciones">⚙</button></div>
+  <div class="sp-tabs"><button data-tab="chats" class="${tab==="chats"?"on":""}">Chats${unread?` <em>${unread>9?"9+":unread}</em>`:""}</button><button data-tab="people" class="${tab==="people"?"on":""}">Conectados <small>${people.length}</small></button><button data-tab="cfg" class="${tab==="cfg"?"on":""}" title="Opciones"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button></div>
   <div class="sp-body">${tab==="chats"?`
     <div class="sp-find"><input type="search" placeholder="Buscar a alguien para escribirle…" data-find autocomplete="off"><div class="sp-res" data-res></div></div>
     <div class="sp-gh"><small>Grupos</small>${ME.admin?`<button class="btn sm" data-gnew title="Crear un grupo y elegir quién lo ve">＋ Grupo</button>`:""}</div>
@@ -818,7 +818,7 @@ function accNotice(m){const a=m.payload&&m.payload.acc;if(!a||m.sender===ME.id||
 
 /* ---------- invitación grande (llamada, llamada grupal, compartir gráfico, clase): fácil de ver y de tocar ---------- */
 let inv=null;
-const INVK={call:["📞","Llamada de voz","#089981"],group:["🎙","Llamada grupal","#e6b74a"],share:["📡","Compartir gráfico","#4c8dff"],floor:["🎤","Te dieron la palabra","#089981"],pen:["✏️","Puedes marcar","#7bd88f"],clase:["🔴","Clase en vivo","#f23645"],replay:["⏪","Replay de la clase","#b388ff"],todos:["📣","Llamado a todos","#f23645"],mencion:["@","Te mencionaron","#4c8dff"]};
+const INVK={call:["📞","Llamada de voz","#089981"],group:["🎙","Llamada grupal","#2962ff"],share:["📡","Compartir gráfico","#4c8dff"],floor:["🎤","Te dieron la palabra","#089981"],pen:["✏️","Puedes marcar","#7bd88f"],clase:["🔴","Clase en vivo","#f23645"],replay:["⏪","Replay de la clase","#b388ff"],todos:["📣","Llamado a todos","#f23645"],mencion:["@","Te mencionaron","#4c8dff"]};
 function invite(o){invClose(true);const K=INVK[o.kind]||INVK.call;
   const el=document.createElement("div");el.className="inv";el.setAttribute("role","alertdialog");el.setAttribute("aria-modal","true");el.setAttribute("aria-label",o.title||K[1]);el.style.setProperty("--ic",K[2]);
   el.innerHTML=`<div class="inv-c"><div class="inv-top"><span class="inv-ic">${o.av?av(o.av):`<i>${K[0]}</i>`}<em>${K[0]}</em></span><div class="inv-t"><small>${esc(o.kicker||K[1])}</small><b>${esc(o.title||"")}</b>${o.sub?`<span>${esc(o.sub)}</span>`:""}</div></div>

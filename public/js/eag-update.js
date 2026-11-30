@@ -13,8 +13,8 @@ async function check(force){if(busy||(!force&&(document.hidden||Date.now()-last<
   if(v&&v!==seen){seen=v;prompt(s.reloadMsg)}}
 function prompt(msg){if(bar)return;bar=document.createElement("div");
   bar.setAttribute("role","status");
-  bar.style.cssText="position:fixed;z-index:2147483000;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 20px);"+
-    "background:#14161c;color:#ececee;border:1px solid #4d8bff;border-radius:14px;padding:10px 12px 10px 16px;box-shadow:0 16px 44px rgba(0,0,0,.55);font:600 13.5px/1.4 Inter,system-ui,sans-serif";
+  bar.style.cssText="position:fixed;z-index:2147483000;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 20px);"+
+    "background:rgba(20,24,34,.9);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);color:#ececee;border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:10px 12px 10px 16px;box-shadow:0 12px 32px -10px rgba(0,0,0,.55);font:600 13.5px/1.4 Inter,system-ui,sans-serif";
   const call=busyNow();let n=call?0:10;
   const txt=()=>`🔄 <span>${msg?String(msg).replace(/[<>&]/g,""):"Hay una versión nueva de la plataforma."} ${call?"Actualiza cuando termines tu llamada.":`Actualizando en <b>${n}</b> s…`}</span>`;
   const paint=()=>{bar.innerHTML=txt()+`<button data-go style="background:#2962ff;color:#fff;border:0;border-radius:9px;padding:6px 12px;font-weight:700;cursor:pointer">Actualizar ya</button><button data-later style="background:none;border:1px solid #34373f;color:#c9ccd3;border-radius:9px;padding:6px 10px;cursor:pointer">En 2 min</button>`;

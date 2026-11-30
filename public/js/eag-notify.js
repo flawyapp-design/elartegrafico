@@ -39,18 +39,38 @@ const SNDS=[["campana","Campana"],["ding","Ding"],["moneda","Moneda"],["exito","
 function play(k,vol){if(!k||k==="no"||!LIB[k])return;const c=actx();if(!c)return;const v=Math.max(0,Math.min(1,(vol==null?cfg().vol:vol)/100));if(!v)return;
   const g=c.createGain();g.gain.value=v;g.connect(c.destination);try{LIB[k](c,g,c.currentTime+.02)}catch(e){}}
 
-/* ---------- tarjetas ---------- */
-let stack=null;const STK=()=>{if(!stack||!stack.isConnected){stack=document.createElement("div");stack.className="ntf-stack";stack.setAttribute("aria-live","polite");document.body.appendChild(stack)}
-  /* las tarjetas salen sobre el gráfico, sin tapar las barras de arriba */
-  if(innerWidth>640){const g=document.querySelector("#grid");const t=g?g.getBoundingClientRect().top:56;stack.style.top=Math.max(8,t+8)+"px"}else stack.style.top="";return stack};
-function card(n){const s=STK(),el=document.createElement("div");el.className="ntf ntf-"+n.cat+(n.tone?" t-"+n.tone:"");el.setAttribute("role",n.important?"alert":"status");
-  el.innerHTML=`<span class="ntf-i">${n.icon||CAT[n.cat][1]}</span><div class="ntf-b"><b>${esc(n.title)}</b>${n.body?`<small>${esc(n.body)}</small>`:""}${n.act?`<button class="ntf-a">${esc(n.act.label)}</button>`:""}</div><button class="ntf-x" aria-label="Cerrar">✕</button>${n.sticky?"":`<i class="ntf-p" style="animation-duration:${n.ms}ms"></i>`}`;
-  s.prepend(el);while(s.children.length>4)s.lastChild.remove();
-  const close=()=>{if(!el.isConnected)return;el.classList.add("out");setTimeout(()=>el.remove(),260)};
+/* ---------- tarjetas: TODO sale arriba al centro, estilo notificación de celular ----------
+   Entran deslizando desde arriba, se esconden solas, se pausan al pasar el mouse y se cierran deslizándolas hacia arriba.
+   Las usan: avisos (alertas, spikes, operaciones, mensajes, conexión), mensajes cortos (toast) y Arte. */
+let stack=null;const STK=()=>{if(!stack||!stack.isConnected){stack=document.createElement("div");stack.className="ntf-stack";stack.setAttribute("aria-live","polite");document.body.appendChild(stack)}return stack};
+const TINT={precio:"#f59e0b",spike:"#ef4444",trade:"#10b981",msg:"#2962ff",sistema:"#64748b",toast:"#2962ff",arte:"#7b5cff"};
+const KEYED=new Map();
+function swipe(el,close){let y0=null,dy=0;el.addEventListener("pointerdown",e=>{if(e.target.closest("button,a,input"))return;y0=e.clientY;dy=0;el.setPointerCapture&&el.setPointerCapture(e.pointerId);el.style.transition="none"});
+  el.addEventListener("pointermove",e=>{if(y0==null)return;dy=Math.min(0,e.clientY-y0);el.style.transform=`translateY(${dy}px)`;el.style.opacity=String(1+dy/120)});
+  const end=()=>{if(y0==null)return;y0=null;el.style.transition="";if(dy<-36){el.dataset.swiped="1";close(true)}else{el.style.transform="";el.style.opacity=""}};
+  el.addEventListener("pointerup",end);el.addEventListener("pointercancel",end)}
+function card(n){const s=STK();let el=n.key&&KEYED.get(n.key);const reuse=!!(el&&el.isConnected);
+  if(!reuse){el=document.createElement("div");if(n.key)KEYED.set(n.key,el)}
+  el.className="ntf ntf-"+(n.cat||"sistema")+(n.tone?" t-"+n.tone:"")+(n.compact?" compact":"");el.setAttribute("role",n.important?"alert":"status");
+  el.style.setProperty("--nt",n.tint||(n.tone==="ok"?"#10b981":n.tone==="bad"?"#ef4444":TINT[n.cat]||"#2962ff"));
+  const body=n.html!=null?n.html:(n.body?esc(n.body):"");
+  el.innerHTML=`<span class="ntf-i">${n.iconHtml||esc(n.icon||(CAT[n.cat]?CAT[n.cat][1]:"🔔"))}</span><div class="ntf-b"><div class="ntf-top"><b>${esc(n.title||"")}</b><time>ahora</time></div>${body?`<small>${body}</small>`:""}${n.act?`<button class="ntf-a">${esc(n.act.label)}</button>`:""}</div><button class="ntf-x" aria-label="Cerrar">✕</button>`;
+  if(!n.title)el.querySelector(".ntf-top b").remove();
+  if(!reuse){s.prepend(el);while(s.children.length>3){const l=s.lastChild;l.remove()}requestAnimationFrame(()=>el.classList.add("in"))}
+  const close=fast=>{if(!el.isConnected)return;clearTimeout(el._t);if(n.key&&KEYED.get(n.key)===el)KEYED.delete(n.key);el.classList.remove("in");el.classList.add("out");setTimeout(()=>el.remove(),fast?120:280)};
+  el._close=close;
   el.querySelector(".ntf-x").onclick=e=>{e.stopPropagation();close()};
   if(n.act){el.querySelector(".ntf-a").onclick=e=>{e.stopPropagation();try{n.act.fn()}catch(x){}close()}}
-  el.onclick=()=>{if(n.act){try{n.act.fn()}catch(x){}}close()};
-  let tm=n.sticky?null:setTimeout(close,n.ms);el.onmouseenter=()=>{clearTimeout(tm);el.classList.add("hold")};el.onmouseleave=()=>{el.classList.remove("hold");if(!n.sticky)tm=setTimeout(close,2500)}}
+  el.onclick=e=>{if(el.dataset.swiped)return;if(n.onClick){try{n.onClick()}catch(x){}close();return}if(n.act){try{n.act.fn()}catch(x){}}close()};
+  if(!reuse)swipe(el,close);
+  clearTimeout(el._t);if(!n.sticky)el._t=setTimeout(close,n.ms||5000);
+  el.onmouseenter=()=>{clearTimeout(el._t)};el.onmouseleave=()=>{if(!n.sticky)el._t=setTimeout(close,2500)};
+  return{el,close,update:(t,ms)=>{const sm=el.querySelector("small");if(sm)sm.textContent=t;else{const d=el.querySelector(".ntf-b");d.insertAdjacentHTML("beforeend",`<small>${esc(t)}</small>`)}clearTimeout(el._t);if(!n.sticky)el._t=setTimeout(close,ms||n.ms||5000)}}}
+/* mensaje corto (lo que antes salía abajo): misma tarjeta, sin sonido ni historial */
+function toast(h,o){o=o||{};const txt=String(h==null?"":h);const m=txt.match(/^\s*(\p{Extended_Pictographic}\uFE0F?)\s*/u);
+  return card({cat:"toast",compact:true,icon:m?m[1]:"ℹ︎",html:m?txt.slice(m[0].length):txt,title:o.title||"",ms:o.ms||Math.min(9000,3200+txt.replace(/<[^>]+>/g,"").length*35),key:o.key,tint:o.tint})}
+/* tarjeta que se puede ir actualizando (p. ej. Arte "Te escucho…" → respuesta) */
+function banner(o){return card(Object.assign({cat:"toast",compact:true},o))}
 
 /* ---------- pestaña de fondo: título que parpadea + notificación del sistema ---------- */
 let t0=document.title,flashT=null,pend=0;
@@ -108,7 +128,7 @@ function paintPanel(){if(!panel)return;const c=cfg();
   const pb=q("[data-perm]");pb&&(pb.onclick=async()=>{try{await Notification.requestPermission()}catch(e){}paintPanel()});
   q("[data-test]").onclick=()=>notify({cat:"precio",title:"Así se ve un aviso",body:"Boom 1000 Index llegó a tu nivel 10,250.000",important:true})}
 
-window.EAGN={notify,play,SNDS,cfg,
+window.EAGN={notify,play,SNDS,cfg,toast,banner,
   /* el botón de la campana en la barra superior */
   mount(btn){bell=btn;if(!btn)return;btn.innerHTML=`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg><b class="ntb-n" hidden></b>`;
     btn.onclick=e=>{e.stopPropagation();openPanel()};paintBell()},

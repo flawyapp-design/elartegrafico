@@ -5,6 +5,7 @@
    - "Oye Arte": si activas la escucha continua, basta con decir "Oye Arte, ..." */
 (function(){
 "use strict";
+const AIC={"voz": "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M11 5 6 9H2v6h4l5 4V5z\"/><path d=\"M15.5 8.5a5 5 0 0 1 0 7\"/><path d=\"M19 5a10 10 0 0 1 0 14\"/></svg>", "mute": "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M11 5 6 9H2v6h4l5 4V5z\"/><path d=\"m22 9-6 6\"/><path d=\"m16 9 6 6\"/></svg>", "oye": "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 8.5a6 6 0 1 1 12 0c0 3-2 4.5-3 5.5s-1 2-1 3a3 3 0 0 1-6 0\"/><path d=\"M10 9a2 2 0 1 1 4 0\"/></svg>", "convo": "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"/><path d=\"M8 9h8M8 13h5\"/></svg>", "set": "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6\"/></svg>", "min": "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/></svg>", "x": "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M18 6 6 18M6 6l12 12\"/></svg>"};
 let X=null,pan=null,btn=null,rec=null,listening=false,wake=null,hist=[],busy=false,talking=false,glow=null,convo=false;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const cfg=()=>{const S=X.SAVE;if(!S.arte||typeof S.arte!=="object")S.arte={};const d={voz:true,oye:false,min:false,x:null,y:null,rate:1.05,vol:1,alias:{},notas:[]};for(const k in d)if(S.arte[k]===undefined)S.arte[k]=d[k];return S.arte};
@@ -302,7 +303,7 @@ async function run(name,a){let P=X.active(),k=P&&P.kc;try{switch(name){
     if(!k.editOv(wid,ch))return"No pude cambiar ese dibujo.";const n=drawList(k).find(x=>DR.get(x.id)===wid);
     const pr=(k.getSymbol()||{}).pricePrecision||3,F=v=>(+v).toFixed(pr);return n?`Listo. ${n.tipo} ahora: ${n.box?F(n.abajo)+"–"+F(n.arriba):n.precios.map(F).join(", ")} · velas ${n.desde}→${n.hasta}.`:"Listo."}
   case"ajustar_voz":{const C=cfg();if(a.volumen!=null)C.vol=Math.max(0,Math.min(1,+a.volumen/100));if(a.velocidad!=null)C.rate=Math.max(.7,Math.min(1.6,+a.velocidad));if(a.silencio!=null)C.voz=!a.silencio;X.save();
-    if(pan){const v=pan.querySelector('[data-s="vol"]'),r=pan.querySelector('[data-s="rate"]');if(v){v.value=Math.round(C.vol*100);v.nextElementSibling.textContent=v.value+"%"}if(r){r.value=Math.round(C.rate*100);r.nextElementSibling.textContent=C.rate.toFixed(2)+"×"}const vb=pan.querySelector('[data-a="voz"]');vb&&(vb.textContent=C.voz?"🔊":"🔇")}
+    if(pan){const v=pan.querySelector('[data-s="vol"]'),r=pan.querySelector('[data-s="rate"]');if(v){v.value=Math.round(C.vol*100);v.nextElementSibling.textContent=v.value+"%"}if(r){r.value=Math.round(C.rate*100);r.nextElementSibling.textContent=C.rate.toFixed(2)+"×"}const vb=pan.querySelector('[data-a="voz"]');vb&&(vb.innerHTML=C.voz?AIC.voz:AIC.mute)}
     return`Voz: volumen ${Math.round(C.vol*100)}%, velocidad ${C.rate.toFixed(2)}×${C.voz?"":", en silencio"}.`}
   case"vista":{const c=k.chart,bs=c.getBarSpace(),W=(k.el&&k.el.querySelector(".wchart")||{}).clientWidth||c.getSize().width||800,n=+a.cantidad;
     switch(a.accion){case"acercar":c.setBarSpace(Math.min(60,bs*(n>1?n:1.6)));return"Acerqué el gráfico.";case"alejar":c.setBarSpace(Math.max(1,bs/(n>1?n:1.6)));return"Alejé el gráfico.";
@@ -326,7 +327,7 @@ function setConvo(on){convo=!!on;setTimeout(micSync,0);btn&&btn.classList.toggle
   if(convo){stopWake();bubble("💬 Modo conversación: te escucho después de cada respuesta. Di \"Listo Arte, terminamos\" para pausar.",6000);say("Modo conversación activado. Te escucho.");convoNext()}
   else{try{rec&&listening&&rec.abort()}catch(e){}bubble("Conversación en pausa. Di \"Oye Arte\" cuando me necesites.",4500);say("Listo, quedo en pausa.");setTimeout(startWake,1500)}}
 async function ask(q,silent,alts){if(convo&&CONVO_OFF.test(q)){add("yo",q);setConvo(false);return}if(!convo&&CONVO_ON.test(q)&&q.replace(CONVO_ON,"").replace(/[\s,.!¡¿?]|activa(r)?|pon(er|me)?|el|en|arte|oye/gi,"").length<3){add("yo",q);setConvo(true);return}
-  if(busy)return;busy=true;paintBtn();if(!silent)open();add("yo",q);thinking(true);if(silent)bubble("🎙 "+q);
+  if(busy)return;busy=true;paintBtn();if(!silent)open();add("yo",q);thinking(true);if(silent)bubble("“"+q+"”");
   const deep=/analiza|análisis|qué ves|que ves|cómo ves|como ves|explica|tendencia|qué opinas|que opinas|spike|mide|medir|mídeme|cu[aá]nto|cada cu[aá]nto|promedio|estad[ií]stica|soporte|resistencia|nivel|rango|m[aá]ximo|m[ií]nimo|compar|por qu[eé]|recomienda|estrategia|gap/i.test(q);
   /* el estado actual del gráfico va pegado a tu pedido (solo en este turno) */
   const turn=hist.length;hist.push({role:"user",content:`[Estado del gráfico]\n${context(deep)}\n\n[Lo que te pido${alts?" — dictado por voz":""}]\n${q}${alts&&alts.length?`\n(El dictado también pudo oír: ${[...new Set(alts)].filter(x=>x&&x!==q).slice(0,3).map(x=>"«"+x+"»").join(" / ")})`:""}`});let final="",fromVoice=!!alts,acted=false,failed=false;
@@ -349,7 +350,10 @@ async function ask(q,silent,alts){if(convo&&CONVO_OFF.test(q)){add("yo",q);setCo
 
 /* ---------- interfaz ---------- */
 /* globito junto al botón para cuando hablas con "Oye Arte" sin abrir el chat */
-let bT=0;function bubble(t,ms){if(!btn)return;let b=document.querySelector(".ar-bub");if(!b){b=document.createElement("div");b.className="ar-bub";b.onclick=()=>{b.remove();open()};(X.host()||document.body).appendChild(b)}
+let bT=0,arCard=null;function bubble(t,ms){if(!btn)return;
+  /* sale arriba, con las demás notificaciones; si ya hay una de Arte, se actualiza */
+  if(window.EAGN&&window.EAGN.banner){try{arCard=window.EAGN.banner({key:"arte",cat:"arte",title:"Arte",iconHtml:'<span class="ar-orb" style="width:22px;height:22px"></span>',body:t,ms:ms||4000,onClick:()=>open()});return}catch(e){}}
+  let b=document.querySelector(".ar-bub");if(!b){b=document.createElement("div");b.className="ar-bub";b.onclick=()=>{b.remove();open()};(X.host()||document.body).appendChild(b)}
   b.textContent=t;const r=btn.getBoundingClientRect();b.style.right=Math.max(8,innerWidth-r.right)+"px";b.style.bottom=(innerHeight-r.top+10)+"px";clearTimeout(bT);bT=setTimeout(()=>b.remove(),ms||4000)}
 /* brillo tipo Siri en los bordes de la pantalla: se ve cuando Arte te escucha, piensa o habla con el chat cerrado */
 function paintGlow(){const closed=!pan||pan.hidden,st=!closed?"":listening||woke?"oye":busy||hearing?"piensa":talking?"habla":convo?"convo":"";
@@ -361,7 +365,7 @@ function live(t){const el=pan&&pan.querySelector(".ar-live");if(el){el.textConte
 function thinking(on){const el=pan&&pan.querySelector(".ar-dots");if(el)el.hidden=!on}
 function add(who,t){if(!pan){open();pan.hidden=true}const box=pan.querySelector(".ar-log");const d=document.createElement("div");d.className="ar-m "+who;d.textContent=t;box.appendChild(d);box.scrollTop=box.scrollHeight}
 function open(){if(pan){pan.hidden=false;return}const C=cfg();pan=document.createElement("div");pan.className="ar-pan";pan.setAttribute("role","dialog");pan.setAttribute("aria-label","Asistente Arte");
-  pan.innerHTML=`<div class="ar-h"><span class="ar-orb"></span><b>Arte</b><small>tu asistente</small><button data-a="voz" title="Voz de respuesta">${C.voz?"🔊":"🔇"}</button><button data-a="oye" class="${C.oye?"on":""}" title='Escucha "Oye Arte"'>👂</button><button data-a="convo" class="${convo?"on":""}" title="Modo conversación (o di: Oye Arte, modo conversación)">💬</button><button data-a="set" title="Volumen y velocidad de la voz">⚙</button><button data-a="min" title="Minimizar">–</button><button data-a="x" title="Cerrar">✕</button></div>
+  pan.innerHTML=`<div class="ar-h"><span class="ar-orb"></span><div class="ar-ht"><b>Arte</b><small>Asistente</small></div><button data-a="voz" title="Voz de respuesta">${C.voz?AIC.voz:AIC.mute}</button><button data-a="oye" class="${C.oye?"on":""}" title='Escucha "Oye Arte"'>${AIC.oye}</button><button data-a="convo" class="${convo?"on":""}" title="Modo conversación (o di: Oye Arte, modo conversación)">${AIC.convo}</button><button data-a="set" title="Volumen y velocidad de la voz">${AIC.set}</button><button data-a="min" title="Minimizar">${AIC.min}</button><button data-a="x" title="Cerrar">${AIC.x}</button></div>
     <div class="ar-set" hidden><label>Volumen <input type="range" data-s="vol" min="0" max="100" step="5" value="${Math.round((C.vol!=null?C.vol:1)*100)}"><output>${Math.round((C.vol!=null?C.vol:1)*100)}%</output></label>
       <label class="ar-g" hidden>Oído <select data-c="oido"><option value="gpt">GPT (entiende mejor)</option><option value="google">Google (navegador)</option></select><i></i></label>
       <label class="ar-g" hidden>Voz <select data-c="vozTipo"><option value="gpt">GPT</option><option value="google">Google (navegador)</option></select><select data-c="vozGpt">${["coral","nova","shimmer","sage","alloy","ash","ballad","echo","fable","onyx","verse"].map(v=>`<option ${C.vozGpt===v?"selected":""}>${v}</option>`).join("")}</select></label>
@@ -371,17 +375,17 @@ function open(){if(pan){pan.hidden=false;return}const C=cfg();pan=document.creat
       <label>Velocidad <input type="range" data-s="rate" min="70" max="160" step="5" value="${Math.round((C.rate||1.05)*100)}"><output>${(C.rate||1.05).toFixed(2)}×</output></label></div>
     <div class="ar-log"><div class="ar-m arte">Hola Nicolás. Dime qué hago: "pon Crash 500 en 5 minutos", "márcame una zona de compra entre 15600 y 15650", "abre el espejo" o "¿qué ves en el gráfico?".</div></div>
     <div class="ar-live" hidden></div><div class="ar-dots" hidden><i></i><i></i><i></i></div>
-    <form class="ar-in"><button type="button" class="ar-mic" title="Hablar">🎙</button><input placeholder="Escríbele a Arte…" aria-label="Mensaje para Arte"><button class="ar-go" title="Enviar">➤</button></form>`;
+    <form class="ar-in"><button type="button" class="ar-mic" title="Hablar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/></svg></button><input placeholder="Escríbele a Arte…" aria-label="Mensaje para Arte"><button class="ar-go" title="Enviar">➤</button></form>`;
   (X.host()||document.body).appendChild(pan);pan.classList.toggle("min",!!C.min);
   pan.querySelector('[data-a="x"]').onclick=()=>{pan.hidden=true};
   pan.querySelector('[data-a="min"]').onclick=()=>{C.min=!C.min;X.save();pan.classList.toggle("min",C.min)};
-  pan.querySelector('[data-a="voz"]').onclick=e=>{C.voz=!C.voz;X.save();e.currentTarget.textContent=C.voz?"🔊":"🔇";if(!C.voz)stopSpeak()};
+  pan.querySelector('[data-a="voz"]').onclick=e=>{C.voz=!C.voz;X.save();e.currentTarget.innerHTML=C.voz?AIC.voz:AIC.mute;if(!C.voz)stopSpeak()};
   pan.querySelector('[data-a="convo"]').onclick=()=>setConvo(!convo);
   pan.querySelectorAll(".ar-set [data-k]").forEach(c=>c.onchange=()=>{C[c.dataset.k]=c.checked;X.save()});
   pan.querySelectorAll(".ar-set select").forEach(sl=>{const k=sl.dataset.c;if(k!=="vozGpt")sl.value=C[k]||"gpt";sl.onchange=()=>{C[k]=sl.value;X.save();micSync();paintSet();if(k!=="oido")say("Así sueno ahora.")}});paintSet();
   pan.querySelector('[data-a="set"]').onclick=e=>{const b=pan.querySelector(".ar-set");b.hidden=!b.hidden;e.currentTarget.classList.toggle("on",!b.hidden)};
   pan.querySelectorAll(".ar-set input").forEach(r=>{const out=r.nextElementSibling,k=r.dataset.s;r.oninput=()=>{const v=+r.value/100;C[k]=v;out.textContent=k==="vol"?r.value+"%":v.toFixed(2)+"×"};
-    r.onchange=()=>{X.save();if(!C.voz){C.voz=true;pan.querySelector('[data-a="voz"]').textContent="🔊"}say("Así sueno ahora.")}});
+    r.onchange=()=>{X.save();if(!C.voz){C.voz=true;pan.querySelector('[data-a="voz"]').innerHTML=AIC.voz}say("Así sueno ahora.")}});
   pan.querySelector('[data-a="oye"]').onclick=e=>{C.oye=!C.oye;X.save();e.currentTarget.classList.toggle("on",C.oye);if(C.oye){startWake();X.toast('👂 Di "Oye Arte" y lo que necesites.')}else stopWake();micSync()};
   pan.querySelector(".ar-mic").onclick=listen;
   pan.querySelector(".ar-in").onsubmit=e=>{e.preventDefault();const i=pan.querySelector(".ar-in input");const q=i.value.trim();if(q){i.value="";ask(q)}};

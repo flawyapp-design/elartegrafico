@@ -506,7 +506,7 @@ function start(){
   addEventListener("keydown",e=>{if(e.key!=="Escape")return;panes.forEach(p=>{try{p.kc.stopBrush()}catch(x){}});if(laserOn){setLaserAll(false)}if(!pop.hidden){closePop();return}
     if(/input|textarea/i.test((document.activeElement||{}).tagName||""))return;
     if(SAVE.hide.top&&SAVE.hide.ft){PARTS.forEach(([k])=>SAVE.hide[k]=false);save();applyHide()}});
-  let tt=null;function toast(h){const t=$("#toast");t.innerHTML=h;t.hidden=false;t.classList.remove("out");clearTimeout(tt);tt=setTimeout(()=>{t.classList.add("out");setTimeout(()=>t.hidden=true,400)},4200)}
+  let tt=null;function toast(h,o){if(window.EAGN&&window.EAGN.toast){try{window.EAGN.toast(h,o);return}catch(e){}}const t=$("#toast");t.innerHTML=h;t.hidden=false;t.classList.remove("out");clearTimeout(tt);tt=setTimeout(()=>{t.classList.add("out");setTimeout(()=>t.hidden=true,400)},4200)}
 
   /* ---------- tamaños y posiciones que el usuario acomoda ---------- */
   SAVE.split=SAVE.split&&typeof SAVE.split==="object"?SAVE.split:{c:.5,r:.5};
