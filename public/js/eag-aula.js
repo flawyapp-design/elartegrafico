@@ -103,16 +103,20 @@ function wStart(id){const n=(penPeople().find(x=>x[0]===id)||[])[1]||(D[id]&&D[i
 function wStop(quiet){if(!W.id)return;if(W.all){W.all=false;cast("c-wall",{w:null})}cast("c-watch",{to:W.id,on:false});W.id=null;W.last=null;try{const k=kc0();k&&k.laserRemote({off:true})}catch(e){}
   let h=X.clase&&X.clase.hold?X.clase.hold(false):W.mine;if(!h||!h.sym)h=W.own;W.mine=null;W.own=null;if(h&&h.sym&&X.follow)X.follow(h.sym,h.tf);setTimeout(()=>{try{kc0().chart.scrollToRealTime(200)}catch(e){}},700);if(W.el){W.el.remove();W.el=null}if(!quiet)toast("Volviste a tu gráfico.");paint()}
 function wBar(){if(!W.id){if(W.el){W.el.remove();W.el=null}return}if(!W.el){W.el=document.createElement("div");W.el.className="au-watch";document.body.appendChild(W.el);
-    W.el.addEventListener("click",e=>{if(e.target.closest("[data-wx]"))wStop()})}
-  const v=W.last,d=D[W.id];W.el.style.setProperty("--wc",colOf(W.id));
-  W.el.innerHTML=`<i class="au-pc" style="background:${colOf(W.id)}"></i><b>👁 Gráfico de ${esc(W.name)}</b><span>${v?esc((v.symName||v.sym||"")+" · "+(v.tf||"")):"Esperando su gráfico…"}</span>${v&&v.away?`<em>está en otra pestaña</em>`:""}${d?`<small>${Object.values(d.boards).reduce((a,b)=>a+b.length,0)} dibujo(s)</small>`:""}<label class="au-wall" title="Si lo activas, toda la clase ve en vivo el gráfico de este alumno"><input type="checkbox" data-wall ${W.all?"checked":""}><span>Mostrar a la clase</span></label><button data-wx>Dejar de ver</button>`;
+    W.el.addEventListener("click",e=>{if(e.target.closest("[data-wx]"))wStop();else if(e.target.closest("[data-wmin]")){W.min=!W.min;wBar()}})}
+  const v=W.last,d=D[W.id];W.el.style.setProperty("--wc",colOf(W.id));W.el.classList.toggle("au-wmin",!!W.min);
+  /* oculta: solo un ojito con el color del alumno (sigues viendo su gráfico) */
+  if(W.min){W.el.innerHTML=`<button data-wmin class="au-wopen" title="Mostrar la barra (sigues viendo el gráfico de ${esc(W.name)})" aria-label="Mostrar la barra del gráfico de ${esc(W.name)}">👁<i class="au-pc" style="background:${colOf(W.id)}"></i></button>`;return}
+  W.el.innerHTML=`<i class="au-pc" style="background:${colOf(W.id)}"></i><b>👁 Gráfico de ${esc(W.name)}</b><span>${v?esc((v.symName||v.sym||"")+" · "+(v.tf||"")):"Esperando su gráfico…"}</span>${v&&v.away?`<em>está en otra pestaña</em>`:""}${d?`<small>${Object.values(d.boards).reduce((a,b)=>a+b.length,0)} dibujo(s)</small>`:""}<label class="au-wall" title="Si lo activas, toda la clase ve en vivo el gráfico de este alumno"><input type="checkbox" data-wall ${W.all?"checked":""}><span>Mostrar a la clase</span></label><button data-wx>Dejar de ver</button><button data-wmin class="au-whide" title="Ocultar la barra (sigues viendo su gráfico)" aria-label="Ocultar la barra">–</button>`;
   const wa=W.el.querySelector("[data-wall]");wa.onchange=()=>wAll(wa.checked)}
 function wAll(on){W.all=!!on&&!!W.id;cast("c-wall",{w:W.all?{id:W.id,name:W.name}:null});toast(W.all?`📺 Toda la clase ve el gráfico de ${esc(W.name)}.`:"Ahora solo tú ves su gráfico.");wBar()}
 async function wApply(v){if(!W.id)return;W.last=v;wBar();applyView(v,W)}
 function applyView(v,st){const k=kc0();if(!k)return;
   try{const s=k.getSymbol(),t=k.getPeriod().text;if(v.sym&&(s.ticker!==v.sym||(v.tf&&t!==v.tf))){if(X.follow)X.follow(v.sym,v.tf);st.ap="";return}}catch(e){}
-  const key=[v.mid,v.bars,v.live].join("|");if(key!==st.ap){st.ap=key;try{const c=k.chart,w=c.getSize?c.getSize("candle_pane","main").width:k.el.clientWidth;if(v.bars>2)c.setBarSpace(Math.max(1,Math.min(50,(w||800)/v.bars)));
-      if(v.live)c.scrollToRealTime(0);else if(v.mid){const L=c.getDataList();let i=L.findIndex(q=>q.timestamp>=v.mid);if(i<0)i=L.length-1;c.scrollToDataIndex(i,0);for(let n=0;n<3;n++){const r=c.getVisibleRange(),mid=(r.realFrom+r.realTo)/2,dd=(i-mid)*c.getBarSpace();if(Math.abs(dd)<c.getBarSpace())break;c.scrollByDistance(-dd,0)}}}catch(e){}}
+  const key=[v.mid,v.bars,v.live,v.mo].join("|");if(key!==st.ap){st.ap=key;try{const c=k.chart,w=c.getSize?c.getSize("candle_pane","main").width:k.el.clientWidth;if(v.bars>2)c.setBarSpace(Math.max(1,Math.min(50,(w||800)/v.bars)));
+      if(v.live&&v.mo!=null){const L=c.getDataList();c.scrollToRealTime(0);const want=L.length-1+v.mo;
+        for(let n=0;n<4;n++){const r=c.getVisibleRange(),mid=(r.realFrom+r.realTo)/2,dd=(want-mid)*c.getBarSpace();if(Math.abs(dd)<c.getBarSpace()/2)break;c.scrollByDistance(-dd,0)}}
+      else if(v.live)c.scrollToRealTime(0);else if(v.mid){const L=c.getDataList();let i=L.findIndex(q=>q.timestamp>=v.mid);if(i<0)i=L.length-1;c.scrollToDataIndex(i,0);for(let n=0;n<3;n++){const r=c.getVisibleRange(),mid=(r.realFrom+r.realTo)/2,dd=(i-mid)*c.getBarSpace();if(Math.abs(dd)<c.getBarSpace())break;c.scrollByDistance(-dd,0)}}}catch(e){}}
   if(v.cur)try{k.laserRemote({ts:v.cur.ts,v:v.cur.v,f:0})}catch(e){}}
 /* alumno: el profe muestra a la clase el gráfico de un compañero */
 const SW={id:null,name:"",ap:"",own:null,el:null};
@@ -127,7 +131,7 @@ function swSet(w){const id=w&&w.id!==ME.id&&inC()?w.id:null;if(id===SW.id)return
 /* alumno: mientras el profe lo mira, manda su vista y su cursor */
 const SV={on:false,T:0,last:"",cur:null,curT:0,bound:null};
 function svView(){const k=kc0();if(!k)return null;try{const s=k.getSymbol(),c=k.chart,L=c.getDataList(),r=c.getVisibleRange();if(!L.length||!r)return null;
-  const mi=Math.max(0,Math.min(L.length-1,Math.round((r.realFrom+r.realTo)/2)));return{sym:s.ticker,symName:s.name||s.shortName||s.ticker,tf:k.getPeriod().text,mid:L[mi].timestamp,bars:Math.round(r.realTo-r.realFrom),live:r.realTo>=L.length-1,away:document.hidden}}catch(e){return null}}
+  const mi=Math.max(0,Math.min(L.length-1,Math.round((r.realFrom+r.realTo)/2)));return{sym:s.ticker,symName:s.name||s.shortName||s.ticker,tf:k.getPeriod().text,mid:L[mi].timestamp,bars:Math.round(r.realTo-r.realFrom),live:r.realTo>=L.length-1,mo:Math.round(((r.realFrom+r.realTo)/2-(L.length-1))*2)/2,away:document.hidden}}catch(e){return null}}
 function svSend(force){if(!SV.on)return;const v=svView();if(!v)return;if(SV.cur&&Date.now()-SV.curT<1500)v.cur=SV.cur;const j=JSON.stringify(v);if(!force&&j===SV.last)return;SV.last=j;cast("c-view",{to:"t",v})}
 function svMove(e){if(!SV.on)return;const k=kc0();if(!k)return;try{const dom=k.chart.getDom(),r=dom.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
   const q=k.chart.convertFromPixel([{x:e.clientX-r.left,y:e.clientY-r.top}],{paneId:"candle_pane"})[0];if(!q||q.timestamp==null)return;SV.cur={ts:q.timestamp,v:q.value};SV.curT=Date.now();

@@ -133,7 +133,7 @@ function paintPanel(){if(!panel)return;const c=cfg();
 /* ---------- barras en vivo (llamada, compartir gráfico, Modo Clase, aula): arriba al centro y arrastrables ----------
    Se juntan en un "muelle" arriba al centro, con el mismo estilo de las notificaciones. Se arrastran desde cualquier parte que no
    sea un botón, recuerdan dónde las dejaste y con doble clic vuelven a su lugar. */
-const FKEY="eag_float_v1",FSEL=[[".clban","clban"],[".au-bar","aubar"],[".sbar","sbar"],[".sgl","sgl"]];
+const FKEY="eag_float_v1",FSEL=[[".clban","clban"],[".au-bar","aubar"],[".au-watch","auwatch"],[".sbar","sbar"],[".sgl","sgl"]];
 const fpos=()=>{try{return JSON.parse(localStorage.getItem(FKEY)||"{}")||{}}catch(e){return{}}};
 const fsave=P=>{try{localStorage.setItem(FKEY,JSON.stringify(P))}catch(e){}};
 let dock=null;const DOCK=()=>{if(!dock||!dock.isConnected){dock=document.createElement("div");dock.className="ef-dock";document.body.appendChild(dock)}
