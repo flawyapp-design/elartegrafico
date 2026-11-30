@@ -13,7 +13,8 @@ const SB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsIn
 const BASE = "https://wsticks.kynex.trade:45896";
 const TOKEN_RX = /^wsq_[A-Za-z0-9_-]{43}$/;
 const tok = () => String(process.env.KYNEX_TOKEN || "").trim();
-const PUBLIC = process.env.KYNEX_PUBLIC === "1";
+/* histórico para todos (con caché): con KYNEX_PUBLIC=1, o automáticamente si ya hay relevo (KYNEX_RELAY_URL). KYNEX_PUBLIC=0 lo cierra */
+const PUBLIC = process.env.KYNEX_PUBLIC === "1" || (process.env.KYNEX_PUBLIC !== "0" && /^wss:\/\//.test(process.env.KYNEX_RELAY_URL || ""));
 /* Boom y Crash ya llegan de Deriv: no se piden a Kynex (menos consultas). Se puede cambiar con KYNEX_EXCLUDE (expresión regular) */
 const EXCL = (() => { try { return new RegExp(process.env.KYNEX_EXCLUDE || "^(boom|crash)(?![a-z])", "i"); } catch (e) { return /^(boom|crash)(?![a-z])/i; } })();
 const allowed = s => !EXCL.test(String(s.symbol || "")) && !EXCL.test(String(s.description || "")); /* histórico para todos (con caché). Por defecto solo administradores */
