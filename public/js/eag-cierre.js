@@ -9,7 +9,7 @@ let X=null,pan=null,T=0;
 const DKEY="eag_draw_v1";
 const EV={"15m":900,"30m":1800,"1H":3600,"4H":14400,"1D":86400};
 const COLS=["#ff3dbb","#00d4ff","#ffb020","#a66bff","#ffffff"];
-const DEF={mask:"auto",fr:0,auto:false,every:"1H",where:"fav",keep:1,color:"#ff3dbb",notify:true,last:0,min:false,x:null,y:null};
+const DEF={mask:"auto",fr:0,fi:false,fiMin:2,auto:false,every:"1H",where:"fav",keep:1,color:"#ff3dbb",notify:true,last:0,min:false,x:null,y:null};
 function cfg(){if(!X)return Object.assign({},DEF);const S=X.SAVE;if(!S.cierre||typeof S.cierre!=="object")S.cierre={};for(const k in DEF)if(S.cierre[k]===undefined)S.cierre[k]=DEF[k];return S.cierre}
 function maskFor(tk){const m=cfg().mask;if(m==="off")return null;if(m==="up"||m==="down")return m;tk=String(tk||"").toUpperCase();return /BOOM/.test(tk)?"up":/CRASH/.test(tk)?"down":null}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -30,7 +30,36 @@ async function runAuto(B,g,force){const C=cfg();const list=targets();if(!list.le
   (X.panes()||[]).forEach(p=>{try{if(list.includes(p.kc.getSymbol().ticker))p.kc.reloadDrawings()}catch(e){}});
   try{window.__eagSync&&window.__eagSync()}catch(e){}
   return n}
-function tick(){if(!X)return;const C=cfg();if(!C.auto)return;const g=EV[C.every]||3600,now=Date.now(),B=Math.floor(now/(g*1000))*g*1000;
+/* ---------- Inicio de fractal (solo administradores) ----------
+   En H1 marca con una bolita azul la PRIMERA vela de cada serie de 2 o más velas seguidas del mismo color:
+   Boom: series verdes, bolita arriba · Crash: series rojas, bolita abajo · otros mercados: ambas. Se ve en cualquier temporalidad. */
+const FIC=new Map(),FIA=new WeakMap();let fiBusy=false,fiLast=0,fiMinA=0;
+function fiDots(tk,L,min){const dir=/BOOM/i.test(tk)?1:/CRASH/i.test(tk)?-1:0,runs=[];let col=0,start=-1,run=0;
+  const colOf=c=>c.close>c.open?1:c.close<c.open?-1:0;
+  const close=()=>{if(run>=min&&start>=0&&col&&(!dir||dir===col))runs.push({i:start,col})};
+  for(let i=0;i<L.length;i++){let c=colOf(L[i]);if(c===0&&col!==0){run++;continue} /* vela doji: no corta la serie */
+    if(c!==0&&c===col){run++;continue}
+    close();col=c;run=c?1:0;start=c?i:-1}
+  close();
+  /* la bolita queda un poquito por fuera de la vela: arriba en las verdes (Boom), abajo en las rojas (Crash) */
+  const rg=L.slice(-200).map(k=>k.high-k.low).filter(v=>v>0).sort((a,b)=>a-b),off=(rg[Math.floor(rg.length/2)]||0)*.35;
+  return runs.map(r=>{const k=L[r.i];return{name:"eagDot",points:[{timestamp:k.timestamp,value:r.col>0?k.high+off:k.low-off}],extendData:{col:"#2962ff",r:5}}})}
+async function fiTick(force){if(!X||fiBusy)return;const C=cfg(),on=C.fi&&X.isAdmin&&X.isAdmin();const P=X.panes?X.panes():[];
+  if(!on){P.forEach(p=>{try{p.kc.setGuest({},"fracini")}catch(e){}});return}
+  /* de inmediato si cambiaste de mercado o de ajuste; si no, una vez por minuto */
+  const changed=P.some(p=>{try{return FIA.get(p)!==p.kc.getSymbol().ticker}catch(e){return false}})||fiMinA!==(C.fiMin||2);
+  if(!force&&!changed&&Date.now()-fiLast<60000)return;fiLast=Date.now();fiMinA=C.fiMin||2;fiBusy=true;
+  try{for(const p of P){let tk;try{tk=p.kc.getSymbol().ticker}catch(e){continue}
+    /* si el gráfico ya está en H1 se usan sus propias velas (mismas que ves, sin pedir nada) */
+    let own=null;try{if(p.kc.getPeriod().text==="1H"){const D=p.kc.chart.getDataList();if(D.length>20)own={t:Date.now(),L:D.slice(-500)}}}catch(e){}
+    if(own)FIC.set(tk,own);
+    let c=FIC.get(tk);if(!own&&(!c||Date.now()-c.t>5*60e3)){try{const L=await X.candles(tk,3600,500);if(L&&L.length)FIC.set(tk,c={t:Date.now(),L})}catch(e){}}
+    if(!c){continue}
+    /* la vela de H1 en curso aún no termina: solo se cuentan velas cerradas */
+    const L=c.L.filter(k=>k.timestamp+3600e3<=Date.now());
+    try{p.kc.setGuest({fi:fiDots(tk,L,C.fiMin||2)},"fracini");FIA.set(p,tk)}catch(e){}}}
+  finally{fiBusy=false}}
+function tick(){if(!X)return;try{fiTick()}catch(e){}const C=cfg();if(!C.auto)return;const g=EV[C.every]||3600,now=Date.now(),B=Math.floor(now/(g*1000))*g*1000;
   if(!C.last){C.last=B;X.save();return}
   if(B>C.last&&now-B>=4000){C.last=B;X.save();runAuto(B,g).then(n=>{if(n&&C.notify)X.toast(`⏱ Término de ${C.every==="1D"?"día":"hora"}: cierre de las ${hhmm(B)} marcado en ${n} ${n===1?"mercado":"mercados"}.`)})}}
 
@@ -48,6 +77,9 @@ function paint(){btn();if(!pan)return;const C=cfg();const g=EV[C.every]||3600,ne
       ${seg("mask",[["auto","Auto: Boom arriba · Crash abajo"],["up","Siempre arriba"],["down","Siempre abajo"],["off","No borrar"]])}
       <div class="ci-l">Si queda una vela habilitada</div><p class="ci-p">Deja ver las velas de al lado para que el fractal termine de formarse y veas si es el inicio de un fractal, una montaña o qué.</p>
       ${seg("fr",[["0","Cortar todo"],["2","Dejar terminar el fractal (2 velas)"],["3","3 velas"],["5","5 velas"]])}
+      ${X.isAdmin&&X.isAdmin()?`<div class="ci-l">Inicio de fractal <span class="ci-adm">Solo admin</span></div><p class="ci-p">En H1 marca con una bolita azul la primera vela de cada serie de 2 o más seguidas: en Boom las verdes (bolita arriba) y en Crash las rojas (bolita abajo).</p>
+      <label class="ci-sw"><input type="checkbox" data-fi ${C.fi?"checked":""}><i></i><span>Marcar inicio de fractal</span></label>
+      ${seg("fiMin",[["2","2 o más velas"],["3","3 o más"],["4","4 o más"]])}`:""}
       <div class="ci-l">Automático al terminar</div>
       <label class="ci-sw"><input type="checkbox" data-auto ${C.auto?"checked":""}><i></i><span>Marcar el cierre solo, sin tocar nada</span></label>
       ${seg("every",[["15m","15m"],["30m","30m"],["1H","1 hora"],["4H","4 horas"],["1D","1 día"]])}
@@ -61,9 +93,10 @@ function paint(){btn();if(!pan)return;const C=cfg();const g=EV[C.every]||3600,ne
       <div class="ci-foot">${C.auto?`Próxima marca: <b>${hhmm(next)}</b>`:"Activa el automático para que se marque solo"}<button data-a="now" title="Marca ya el último cierre en tus mercados">Marcar último cierre ya</button>
         <button data-a="clear" title="Borra todas las líneas automáticas de tus mercados">Borrar automáticas</button></div>
     </div>`;
-  pan.querySelectorAll(".ci-seg").forEach(sg=>sg.querySelectorAll("button").forEach(b=>b.onclick=()=>{const k=sg.dataset.k;let v=b.dataset.v;if(k==="keep"||k==="fr")v=+v;C[k]=v;if(k==="every")C.last=0;X.save();paint();tick();if(k==="fr")try{(X.panes?X.panes():[]).forEach(p=>{try{const c=p.kc.chart;c.scrollByDistance(1);c.scrollByDistance(-1)}catch(e){}})}catch(e){}}));
+  pan.querySelectorAll(".ci-seg").forEach(sg=>sg.querySelectorAll("button").forEach(b=>b.onclick=()=>{const k=sg.dataset.k;let v=b.dataset.v;if(k==="keep"||k==="fr"||k==="fiMin")v=+v;C[k]=v;if(k==="every")C.last=0;X.save();paint();tick();if(k==="fiMin")fiTick(true);if(k==="fr")try{(X.panes?X.panes():[]).forEach(p=>{try{const c=p.kc.chart;c.scrollByDistance(1);c.scrollByDistance(-1)}catch(e){}})}catch(e){}}));
   pan.querySelector("[data-auto]").onchange=e=>{C.auto=e.target.checked;C.last=0;X.save();tick();paint();X.toast(C.auto?`⏱ Automático activo: al terminar cada ${C.every==="1D"?"día":C.every} se marca el cierre en ${C.where==="fav"?"tus favoritos":"los gráficos abiertos"}.`:"Automático apagado.")};
   const fv=pan.querySelector("[data-fav]");fv&&(fv.onchange=()=>{X.favToggle();X.toast(X.favHas()?"⏱ Término de hora quedó en tu barra de favoritos.":"Quitado de la barra de favoritos.")});
+  const fi=pan.querySelector("[data-fi]");fi&&(fi.onchange=()=>{C.fi=fi.checked;X.save();fiTick(true);X.toast(C.fi?"Inicio de fractal activo: bolitas azules en H1.":"Inicio de fractal apagado.")});
   pan.querySelector("[data-notify]").onchange=e=>{C.notify=e.target.checked;X.save()};
   pan.querySelectorAll("[data-col]").forEach(b=>b.onclick=()=>{C.color=b.dataset.col;X.save();paint()});
   pan.querySelector('[data-a="x"]').onclick=close;
@@ -84,5 +117,5 @@ function close(){if(!pan)return;clearInterval(pan._t);pan.remove();pan=null;btn(
 /* marcar ya el último cierre (para el asistente) */
 async function markNow(every){const C=cfg(),g=EV[every||C.every]||3600,B=Math.floor(Date.now()/(g*1000))*g*1000;const n=await runAuto(B,g,true);return{n,at:B}}
 window.EAGCierre={markNow,init(ctx){X=ctx;cfg();setTimeout(btn,0);clearInterval(T);T=setInterval(tick,5000);tick();addEventListener("resize",()=>requestAnimationFrame(place))},
-  open,close,cfg,maskFor,_run:(B,g,f)=>runAuto(B,g,f),_tick:tick};
+  open,close,cfg,maskFor,_run:(B,g,f)=>runAuto(B,g,f),_tick:tick,_fi:fiDots,_fiTick:fiTick};
 })();

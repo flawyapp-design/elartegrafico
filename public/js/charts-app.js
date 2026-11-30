@@ -1129,7 +1129,7 @@ function start(){
     setSetting:(id,on)=>{const [cat,sel]=String(id).split("|");if(!cat||!sel)return false;const [an,av]=sel.split("=");openSettings(cat);const ov=$(".smodal");const i=ov&&ov.querySelector(`input[${an}="${av}"]`);
       if(!i){ov&&ov.remove();return false}if(i.checked!==!!on){i.checked=!!on;i.dispatchEvent(new Event("change",{bubbles:true}))}setTimeout(()=>{const o=$(".smodal");o&&o.remove()},60);return true}})}catch(e){}
   try{window.EAGGaps&&window.EAGGaps.init({SAVE,save,toast,panes:()=>panes,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,candles:(tk,g,n,end)=>getCandles(tk,g,end||"latest",n)})}catch(e){}
-  try{window.EAGCierre&&window.EAGCierre.init({SAVE,save,toast,panes:()=>panes,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,candles:(tk,g,n)=>getCandles(tk,g,"latest",n),
+  try{window.EAGCierre&&window.EAGCierre.init({isAdmin:()=>!!(API.isAdmin&&API.isAdmin()),SAVE,save,toast,panes:()=>panes,active:()=>panes[active]||panes[0],host:()=>pop.parentNode,candles:(tk,g,n)=>getCandles(tk,g,"latest",n),
     favHas:()=>SAVE.toolFav.includes("eagCloseTool"),favToggle:()=>{SAVE.toolFav=SAVE.toolFav.includes("eagCloseTool")?SAVE.toolFav.filter(x=>x!=="eagCloseTool"):SAVE.toolFav.concat("eagCloseTool");if(SAVE.toolFav.length)SAVE.hide.tf=false;save();applyHide();renderToolFav()}})}catch(e){}
   if(window.EAGReplay)window.EAGReplay.init({feed,gran,SAVE,save,toast,onExit:()=>{Object.keys(MTFS).forEach(k=>buildMTF(+k))},panes:()=>panes.slice(0,visible()),active:()=>active,setSym:s=>setSym(s),perFind,
     host:()=>$("#appw")||document.body,grid:()=>$("#grid"),isPhone:()=>DEV==="cel",access:()=>proAccess("replay"),openPro:()=>window.EAGPro&&window.EAGPro.open("replay")});
