@@ -100,7 +100,8 @@ module.exports = async (req, res) => {
   try {
     if (r === "status") {
       res.setHeader("Cache-Control", "no-store");
-      return res.json({ ok: true, token: TOKEN_RX.test(tok()), public: PUBLIC, paused: Date.now() < pausedUntil ? pauseWhy : null });
+      const relay = /^wss:\/\/[\w.-]+(:\d+)?\/ws$/.test(process.env.KYNEX_RELAY_URL || "") ? process.env.KYNEX_RELAY_URL : null;
+      return res.json({ ok: true, token: TOKEN_RX.test(tok()), public: PUBLIC, relay, paused: Date.now() < pausedUntil ? pauseWhy : null });
     }
 
     /* quién puede usarlo: administradores (y todos si KYNEX_PUBLIC=1) */

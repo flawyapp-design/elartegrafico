@@ -10,7 +10,7 @@
 const P="KX_";
 const isKX=s=>typeof s==="string"&&s.startsWith(P);
 const raw=s=>s.slice(P.length);
-let ST={on:false,checked:false,why:"",syms:[]};
+let ST={on:false,checked:false,why:"",syms:[],relay:null};
 let authTok=async()=>null;
 const DIG={};                         /* decimales por símbolo */
 const LAST={};                        /* último precio por símbolo: {b,t} */
@@ -21,7 +21,7 @@ async function api(q){const t=await authTok();const r=await fetch("/api/kynex?"+
   const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.message||j.error||("Error "+r.status));e.code=j.error;e.status=r.status;throw e}return j}
 
 async function init(getTok){authTok=getTok||authTok;if(ST.checked)return ST;ST.checked=true;
-  try{const s=await api({r:"status"});if(!s.token){ST.why="Falta KYNEX_TOKEN en Vercel.";return ST}
+  try{const s=await api({r:"status"});ST.relay=s.relay||null;if(!s.token){ST.why="Falta KYNEX_TOKEN en Vercel.";return ST}
     const j=await api({r:"symbols"});ST.syms=(j.symbols||[]).map(x=>{DIG[x.symbol]=+x.digits||2;return x});ST.on=ST.syms.length>0}
   catch(e){ST.why=e.message;ST.on=false}
   return ST}
@@ -63,6 +63,14 @@ function flush(){wantSyms=need();
   /* un solo mensaje: "set" reemplaza la suscripción entera */
   try{ws.send(JSON.stringify({op:"set",symbols:[...wantSyms].slice(0,2000)}));lastSend=Date.now();sentSyms=new Set(wantSyms)}catch(e){}}
 async function connect(){if(stopLive||ws&&ws.readyState<=1)return;
+  /* con relevo propio (Railway): todos se conectan ahí con su sesión; el token de Kynex nunca llega al navegador */
+  if(ST.relay){const syms=[...need()];if(!syms.length)return;const jwt=await authTok();if(!jwt){later();return}
+    try{ws=new WebSocket(ST.relay+"?"+new URLSearchParams({jwt,symbols:syms.join(",")}))}catch(e){later();return}
+    openAt=Date.now();sentSyms=new Set(syms);lastSend=Date.now();
+    ws.onopen=()=>{retry=0;quick=0};
+    ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}if(m.type==="tick")onTick(m);else if(m.type==="snapshot")(m.ticks||[]).forEach(onTick)};
+    ws.onclose=ev=>{const fast=Date.now()-openAt<3000;ws=null;sentSyms=new Set();if(fast){if(++quick>=6){stopLive=true;note("No se pudo conectar al relevo de Bridge.");return}}else quick=0;if(!stopLive&&need().size)later()};
+    ws.onerror=()=>{};return}
   if(!wsTok){try{wsTok=await api({r:"ws"})}catch(e){if(e.status===403||e.code==="sin_token"||e.code==="pausado"){stopLive=true;note("Bridge en vivo no disponible: "+e.message)}else later();return}}
   const syms=[...need()];if(!syms.length)return;
   try{ws=new WebSocket(wsTok.url+"?"+new URLSearchParams({token:wsTok.token,symbols:syms.join(",")}))}catch(e){later();return}
