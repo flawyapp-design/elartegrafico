@@ -23,7 +23,10 @@ const VMAX=6; /* máximo de personas en una llamada (malla entre navegadores) */
 const COLORS=["#4fc3f7","#ff8a65","#ba68c8","#81c784","#f06292","#ffd54f","#4dd0e1","#a1887f"];
 let X=null,ME=null,panel=null,view={tab:"chats",room:null},threads=[],people=[],msgs={},unread=0,peopleT=0,thrT=0;
 let rt=null,rtJoined=false,rtRef=0,rtHb=0,rtTok=0,bc=null;const topics={};   /* topic → handler */
-const drafts={},replyTo={};let findQ="";   /* replyTo[room] = {id,n,t} mensaje que estás respondiendo */   /* lo que vas escribiendo no se pierde cuando llega algo y el chat se vuelve a dibujar */
+const drafts=(()=>{try{return JSON.parse(sessionStorage.getItem("eag_chat_drafts")||"{}")||{}}catch(e){return{}}})(),replyTo={};
+/* lo escrito y la conversación abierta sobreviven a un cierre o recarga de la página */
+const saveDrafts=()=>{try{sessionStorage.setItem("eag_chat_drafts",JSON.stringify(drafts))}catch(e){}};
+const rememberOpen=r=>{try{r?sessionStorage.setItem("eag_chat_open",r):sessionStorage.removeItem("eag_chat_open")}catch(e){}};let findQ="";   /* replyTo[room] = {id,n,t} mensaje que estás respondiendo */   /* lo que vas escribiendo no se pierde cuando llega algo y el chat se vuelve a dibujar */
 let share=null;   /* {room,with,peers:{id:{name,color,sym,tf,boards,laser,at}},last,hbT,loopT} */
 let call=null;    /* {room,kind:'dm'|'group',with,peers:{id:{pc,name,audio,an}},stream,muted,t0} */
 let ringing=null; /* llamada entrante */
@@ -225,8 +228,8 @@ function panelDrag(){panel.addEventListener("pointerdown",e=>{if(mobile()||e.but
 function minimize(){lastRoom=view.room;close();if(!cfg().head){cfg().head=true;X.save();headPaint()}}
 function open(room){if(!panel){panel=document.createElement("aside");panel.className="socp";document.body.appendChild(panel);document.body.classList.add("socopen");
     panel.addEventListener("keydown",e=>e.stopPropagation());panelDrag();geo();clearInterval(peopleT);peopleT=setInterval(()=>{if(!document.hidden&&panel&&!view.room)loadPeople()},15000)}
-  headPaint();if(room){view.room=room;typingSub(room);loadRoom(room);paintRoom(true);loadPeople().then(()=>{if(view.room===room)paintRoom()})}else{view.room=null;paintPanel();loadThreads();loadPeople()}}
-function close(){findQ="";if(panel){panel.remove();panel=null}document.body.classList.remove("socopen");typingSub(null);setTimeout(headPaint,0);view.room=null;clearInterval(peopleT)}
+  headPaint();rememberOpen(room||"__list");if(room){view.room=room;typingSub(room);loadRoom(room);paintRoom(true);loadPeople().then(()=>{if(view.room===room)paintRoom()})}else{view.room=null;paintPanel();loadThreads();loadPeople()}}
+function close(){findQ="";rememberOpen(null);if(panel){panel.remove();panel=null}document.body.classList.remove("socopen");typingSub(null);setTimeout(headPaint,0);view.room=null;clearInterval(peopleT)}
 let findFoc=false;
 function paintPanel(){if(!panel)return;{const of=panel.querySelector("[data-find]");findFoc=!!(of&&document.activeElement===of);if(of)findQ=of.value}const tab=view.tab;
   const grs=[GEN].concat([...GROUPS.keys()]).map(id=>Object.assign({room:id},threads.find(t=>t.room===id)||{}));
@@ -297,12 +300,12 @@ function paintRoom(toBottom){if(!panel||!view.room)return;const room=view.room,i
   box.querySelectorAll("img").forEach(im=>{if(!im.complete)im.addEventListener("load",pin,{once:true})});
   try{const ro=new ResizeObserver(pin);ro.observe(box);box.__ro=ro}catch(e){}
   panel.querySelectorAll("[data-acc]").forEach(b=>b.onclick=e=>{e.stopPropagation();accessPop(b,b.dataset.acc,b.dataset.n)});
-  panel.querySelector("[data-back]").onclick=()=>{view.room=null;typingSub(null);paintPanel();loadThreads()};backBadge();
+  panel.querySelector("[data-back]").onclick=()=>{view.room=null;rememberOpen("__list");typingSub(null);paintPanel();loadThreads()};backBadge();
   panel.querySelector("[data-x]").onclick=close;panel.querySelector("[data-min]").onclick=minimize;handles();
   const mb=panel.querySelector("[data-more]");if(mb)mb.onclick=()=>loadRoom(room,true);
   const ta=panel.querySelector("textarea"),fm=panel.querySelector(".sp-in");ta.dataset.room=room;
   if(drafts[room]){ta.value=drafts[room];ta.style.height="auto";ta.style.height=Math.min(120,ta.scrollHeight)+"px"}
-  ta.oninput=()=>{drafts[room]=ta.value;ta.style.height="auto";ta.style.height=Math.min(120,ta.scrollHeight)+"px";typingPing(room)};
+  ta.oninput=()=>{drafts[room]=ta.value;saveDrafts();ta.style.height="auto";ta.style.height=Math.min(120,ta.scrollHeight)+"px";typingPing(room)};
   panel.querySelector("[data-idea]").onclick=async()=>{const i=ideaNow();if(!i)return X.toast("Abre un gráfico primero.");
     /* foto del gráfico con todos los dibujos y zonas */
     try{X.toast("📸 Tomando la foto del gráfico…");const b=await chartPic();if(b){const url=await X.API.chartChatUpload(b.blob);i.img={url,w:b.w,h:b.h}}}catch(e){}const v=ta.value.trim();ta.value="";drafts[room]="";ta.style.height="auto";const rp=takeReply(room);if(rp)i.reply=rp;await send(room,v,"idea",i)};
@@ -318,7 +321,7 @@ function paintRoom(toBottom){if(!panel||!view.room)return;const room=view.room,i
   box.querySelectorAll(".sp-img").forEach(im=>im.onclick=()=>lightbox(im.dataset.full||im.src));
   const atKey=atWire(ta,fm);
   ta.onkeydown=e=>{e.stopPropagation();if(atKey(e))return;if(e.key==="Escape"&&replyTo[room]){e.preventDefault();delete replyTo[room];paintRoom();return}if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();fm.requestSubmit()}};
-  fm.onsubmit=async e=>{e.preventDefault();const v=ta.value.trim();if(!v)return;ta.value="";drafts[room]="";ta.style.height="auto";const rp=takeReply(room);const ok=await send(room,v,"text",rp?{reply:rp}:null);
+  fm.onsubmit=async e=>{e.preventDefault();const v=ta.value.trim();if(!v)return;ta.value="";drafts[room]="";saveDrafts();ta.style.height="auto";const rp=takeReply(room);const ok=await send(room,v,"text",rp?{reply:rp}:null);
     if(!ok){const t2=panel&&panel.querySelector(".sp-in textarea");if(t2&&!t2.value){t2.value=v;drafts[room]=v}}};
   requestAnimationFrame(pin);
   if(foc){ta.focus();try{ta.setSelectionRange(foc.a,foc.b)}catch(e){}}
@@ -868,12 +871,14 @@ window.EAGSocial={
     /* si recargó la página mientras compartía, vuelve a entrar */
     try{const s=JSON.parse(sessionStorage.getItem("eag_share")||"null");if(s&&s.room)setTimeout(()=>joinShare(s.room,s.with),1500)}catch(e){}
     addEventListener("beforeunload",()=>{if(share)cast(share.room,"bye",{});if(call)cast(call.room,"v-leave",{})});
-    addEventListener("keydown",e=>{if(e.key==="Escape"&&panel&&!view.room)close()});addEventListener("resize",()=>geo())},
+    addEventListener("keydown",e=>{if(e.key==="Escape"&&panel&&!view.room)close()});addEventListener("resize",()=>geo());
+    /* si la página se recargó con el chat abierto, se vuelve a abrir donde estabas */
+    try{const r=sessionStorage.getItem("eag_chat_open");if(r)setTimeout(()=>{if(!panel)open(r==="__list"?undefined:r)},1500)}catch(e){}},
   drawingsChanged(){if(share){clearTimeout(share.dt);share.dt=setTimeout(()=>shareSend(),250)}
     clearTimeout(this.__dc);this.__dc=setTimeout(()=>{let n=0;try{X.panes().forEach(p=>{n+=(p.kc.drawings()||[]).length})}catch(e){return}if(this.__dn!=null&&n>this.__dn)SND.play("tool");this.__dn=n},120)},
   panesChanged(){applyShare()},
   laser(pt){if(share&&pt&&(pt.sym||pt.off))cast(share.room,"laser",{pt})},
-  open:r=>open(r),dm:(id,n)=>startDM(id,n),
+  open:r=>open(r),dm:(id,n)=>startDM(id,n),_in:m=>onMsg(m),_view:()=>({room:view.room,panel:!!panel}),
   bus:{cast:(r,e,p)=>cast(r,e,p),sub:(r,f)=>sub(r,f),unsub:r=>unsub(r),ice:()=>ice(),getMic:()=>getMic(),me:()=>ME,audioEl:()=>audioEl(),playEl:(a,m)=>playEl(a,m),regCtx:c=>regCtx(c),unlock:()=>unlockAudio()},
   state:()=>({share:!!share,call:!!call,voz:call?Object.keys(call.peers).map(id=>call.peers[id].pc&&call.peers[id].pc.connectionState):[],unread,people:people.length,threads:threads.length})};
 })();
