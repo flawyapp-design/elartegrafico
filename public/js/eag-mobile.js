@@ -42,7 +42,7 @@ function go(k){if(k!=="more")closeSheet();
   if(k==="trade"){if(trOpen()){window.EAGTrade.close();setOn("chart")}else{closeAll();tap("trb");setOn("trade")}return}
   if(k==="alerts"){closeAll();tap("alb");return}
   if(k==="chat"){if(chOpen()){window.EAGSocial.close();setOn("chart")}else{closeAll();tap("chb");setOn("chat")}return}
-  if(k==="more"){sheet&&!sheet.hidden?closeSheet():openSheet()}}
+  if(k==="more"){if(sheet&&!sheet.hidden)closeSheet();else{closeAll();openSheet()}}} /* "Más" cierra antes el chat, Operar y Mercados: si no, el menú se abría detrás */
 function badges(){if(!bar)return;const set=(k,n)=>{const b=bar.querySelector(`[data-m="${k}"] .m5n`);if(!b)return;b.hidden=!n;b.textContent=n>99?"99+":n};
   set("chat",window.EAGSocial&&window.EAGSocial.unread?window.EAGSocial.unread():0);set("more",num($("#ntb .ntb-n")));
   /* si se cerró lo que estaba abierto, vuelve a marcar "Gráfico" */

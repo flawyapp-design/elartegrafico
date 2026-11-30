@@ -694,11 +694,11 @@ html[data-wm=brand] .wm-s{display:none}.wm-b{display:block!important}html[data-w
 .btn.gold{background:var(--gold);color:#fff;border-color:var(--gold)}
 @media (max-width:1180px){.lay .mtfb .t,#vb .t,#wlb .t,#cfgb .t,#linkb .t,#alb .t,#instb .t{display:none}}
 @media (max-width:1300px){#clb .t,#trb .t{display:none}}
-@media (max-width:900px){.wlsp,.gsp,.mtfsp{display:none}.app.wl-left .wl{order:0}.main,.app.h-wl .main{grid-template-columns:1fr}.wl,.app.h-wl .wl{display:grid;position:fixed;right:0;top:0;bottom:0;width:min(86vw,320px);z-index:30;transform:translateX(100%);transition:transform .2s;box-shadow:-20px 0 40px rgba(0,0,0,.5)}
+@media (max-width:900px){.wlsp,.gsp,.mtfsp{display:none}.app.wl-left .wl{order:0}.main,.app.h-wl .main{grid-template-columns:1fr}.wl,.app.h-wl .wl{display:grid;position:fixed;right:0;top:0;bottom:0;width:min(86vw,320px);z-index:30;transform:translateX(100%);transition:transform .2s,box-shadow .2s;box-shadow:none}
   .wl,.app.h-wl .wl{z-index:46;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
   .wlbk{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s}.wlbk.on{opacity:1;pointer-events:auto}
   .wlh .x,#wlx{min-width:40px;min-height:40px;font-size:22px}
-  .main.wlopen .wl{transform:none}.lay .dk,.who{display:none}
+  .main.wlopen .wl{transform:none;box-shadow:-20px 0 40px rgba(0,0,0,.5)}.lay .dk,.who{display:none}
   .grid.mtf{grid-template-rows:minmax(0,1fr) 250px}.mtfrow{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:520px){.brand b,.st span{display:none}.top{gap:8px;padding:0 8px}}
 
@@ -1165,6 +1165,8 @@ html.m5 .m5w{display:flex;gap:2px;order:9}
 html.m5 .m5wb{width:38px;height:38px;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:var(--dim);cursor:pointer}
 html.m5 .m5wb.on{color:var(--gold);background:var(--gbg)}
 .m5w{display:none}
+/* pantallas angostas (390 px): el nombre del mercado se acorta con "…" para que el lápiz no se salga */
+html.m5 .wbar .wsym{flex:0 1 auto;min-width:0;overflow:hidden}html.m5 .wbar .wsym>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}html.m5 .wbar .wsym>svg{flex:none}
 html.m5:not(.m5-draw) .dbar{display:none!important}
 html.m5:not(.m5-draw) .wbody{grid-template-columns:minmax(0,1fr)!important}
 html.m5 .wfoot{height:28px}
@@ -1670,7 +1672,10 @@ html.light{--ch-a:#2563eb;--ch-a2:#1d4ed8;--ch-soft:rgba(37,99,235,.09);--ch-rin
 .db-min .dstrip{display:block}
 .db-min .wbody{grid-template-columns:minmax(0,1fr)!important;padding-left:12px}
 .app.db-right .db-min .wbody{padding-left:0;padding-right:12px}
-@media (max-width:760px),(hover:none){.dgrip,.dstrip{display:none!important}.db-min .wbody{padding:0!important}.db-min .dbar{display:flex!important}}
+@media (max-width:760px),(hover:none){.dgrip,.dstrip{display:none!important}.db-min .wbody{padding:0!important}.db-min .dbar{display:flex!important}
+  /* "barra minimizada" viene del PC (se guarda en la cuenta): en el celular la barra se ve completa, así que el gráfico va AL LADO, no debajo */
+  .db-min .wbody{grid-template-columns:auto minmax(0,1fr)!important}.app.db-right .db-min .wbody{grid-template-columns:minmax(0,1fr) auto!important}
+  .app.h-db .db-min .dbar{display:none!important}.app.h-db .db-min .wbody{grid-template-columns:minmax(0,1fr)!important}}
 .mw-c .dgrip,.mw-c .dstrip{display:none!important}
 .mir-win .mw-b .mw-tf{font-weight:700;min-width:38px;color:var(--gold2)!important;border-color:color-mix(in srgb,var(--gold) 45%,transparent)!important}.mir-win.min .mw-tf{display:none!important}
 
