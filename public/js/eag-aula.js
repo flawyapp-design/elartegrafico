@@ -100,7 +100,7 @@ const W={all:false,id:null,name:"",last:null,ap:"",el:null,mine:null};
 function kc0(){const P=panes();const a=X.active?X.active():0;return(P[a]||P[0]||{}).kc}
 function wStart(id){const n=(penPeople().find(x=>x[0]===id)||[])[1]||(D[id]&&D[id].name)||"Alumno";if(W.id&&W.id!==id){cast("c-watch",{to:W.id,on:false});if(W.all){W.all=false;cast("c-wall",{w:null})}}
   if(!W.id){W.mine=X.clase&&X.clase.hold?X.clase.hold(true):null;try{const k=kc0();W.own={sym:k.getSymbol().ticker,tf:k.getPeriod().text}}catch(e){W.own=null}}W.id=id;W.name=n;W.ap="";W.last=null;cast("c-watch",{to:id,on:true});wBar();toast(`👁 Viendo el gráfico de ${esc(n)}. La clase sigue viendo lo tuyo.`);document.querySelector(".au-pop")&&document.querySelector(".au-pop").remove()}
-function wStop(quiet){if(!W.id)return;if(W.all){W.all=false;cast("c-wall",{w:null})}cast("c-watch",{to:W.id,on:false});W.id=null;W.last=null;try{const k=kc0();k&&k.laserRemote({off:true})}catch(e){}
+function wStop(quiet){if(!W.id)return;indBack(W);if(W.all){W.all=false;cast("c-wall",{w:null})}cast("c-watch",{to:W.id,on:false});W.id=null;W.last=null;try{const k=kc0();k&&k.laserRemote({off:true})}catch(e){}
   let h=X.clase&&X.clase.hold?X.clase.hold(false):W.mine;if(!h||!h.sym)h=W.own;W.mine=null;W.own=null;if(h&&h.sym&&X.follow)X.follow(h.sym,h.tf);setTimeout(()=>{try{kc0().chart.scrollToRealTime(200)}catch(e){}},700);if(W.el){W.el.remove();W.el=null}if(!quiet)toast("Volviste a tu gráfico.");paint()}
 function wBar(){if(!W.id){if(W.el){W.el.remove();W.el=null}return}if(!W.el){W.el=document.createElement("div");W.el.className="au-watch";document.body.appendChild(W.el);
     W.el.addEventListener("click",e=>{if(e.target.closest("[data-wx]"))wStop();else if(e.target.closest("[data-wmin]")){W.min=!W.min;wBar()}})}
@@ -113,6 +113,7 @@ function wAll(on){W.all=!!on&&!!W.id;cast("c-wall",{w:W.all?{id:W.id,name:W.name
 async function wApply(v){if(!W.id)return;W.last=v;wBar();applyView(v,W)}
 function applyView(v,st){const k=kc0();if(!k)return;
   try{const s=k.getSymbol(),t=k.getPeriod().text;if(v.sym&&(s.ticker!==v.sym||(v.tf&&t!==v.tf))){if(X.follow)X.follow(v.sym,v.tf);st.ap="";return}}catch(e){}
+  if(v.ind&&k.setInds){const ik=JSON.stringify(v.ind);if(ik!==st.ik){if(!st.myInd)st.myInd=k.getInds();st.ik=ik;try{k.setInds(v.ind,true)}catch(e){}}}
   const key=[v.mid,v.bars,v.live,v.mo].join("|");if(key!==st.ap){st.ap=key;try{const c=k.chart,w=c.getSize?c.getSize("candle_pane","main").width:k.el.clientWidth;if(v.bars>2)c.setBarSpace(Math.max(1,Math.min(50,(w||800)/v.bars)));
       if(v.live&&v.mo!=null){const L=c.getDataList();c.scrollToRealTime(0);const want=L.length-1+v.mo;
         for(let n=0;n<4;n++){const r=c.getVisibleRange(),mid=(r.realFrom+r.realTo)/2,dd=(want-mid)*c.getBarSpace();if(Math.abs(dd)<c.getBarSpace()/2)break;c.scrollByDistance(-dd,0)}}
@@ -120,18 +121,20 @@ function applyView(v,st){const k=kc0();if(!k)return;
   if(v.cur)try{k.laserRemote({ts:v.cur.ts,v:v.cur.v,f:0})}catch(e){}}
 /* alumno: el profe muestra a la clase el gráfico de un compañero */
 const SW={id:null,name:"",ap:"",own:null,el:null};
+/* al dejar de ver: vuelven tus indicadores tal como estaban */
+function indBack(st){if(!st||!st.myInd)return;const m=st.myInd;st.myInd=null;st.ik="";try{const k=kc0();k&&k.setInds&&k.setInds(m,true)}catch(e){}}
 function swSet(w){const id=w&&w.id!==ME.id&&inC()?w.id:null;if(id===SW.id)return;
   if(id){if(!SW.id){try{const k=kc0();SW.own={sym:k.getSymbol().ticker,tf:k.getPeriod().text}}catch(e){SW.own=null}}SW.id=id;SW.name=w.name||"un compañero";SW.ap="";
     if(!SW.el){SW.el=document.createElement("div");SW.el.className="au-watch";document.body.appendChild(SW.el)}SW.el.style.setProperty("--wc",colOf(id));
     SW.el.innerHTML=`<i class="au-pc" style="background:${colOf(id)}"></i><b>📺 Viendo cómo lo hace ${esc(SW.name)}</b><span>El profe lo muestra a la clase</span>`;
     INV({kind:"clase",kicker:"Clase en vivo",title:`Mira cómo lo hace ${SW.name}`,sub:"Tu gráfico sigue el suyo en vivo",key:"wall",times:1,no:false,yes:"Entendido",hint:"Vas a ver su temporalidad, hacia dónde se mueve, su cursor y sus marcas. Cuando el profe termine, tu gráfico vuelve a como lo tenías."})}
-  else{SW.id=null;if(SW.el){SW.el.remove();SW.el=null}try{const k=kc0();k&&k.laserRemote({off:true})}catch(e){}const o=SW.own;SW.own=null;if(o&&o.sym&&X.follow)X.follow(o.sym,o.tf);setTimeout(()=>{try{kc0().chart.scrollToRealTime(200)}catch(e){}},700);toast("Tu gráfico volvió a como lo tenías.")}
+  else{SW.id=null;indBack(SW);if(SW.el){SW.el.remove();SW.el=null}try{const k=kc0();k&&k.laserRemote({off:true})}catch(e){}const o=SW.own;SW.own=null;if(o&&o.sym&&X.follow)X.follow(o.sym,o.tf);setTimeout(()=>{try{kc0().chart.scrollToRealTime(200)}catch(e){}},700);toast("Tu gráfico volvió a como lo tenías.")}
   paint()}
 
 /* alumno: mientras el profe lo mira, manda su vista y su cursor */
 const SV={on:false,T:0,last:"",cur:null,curT:0,bound:null};
 function svView(){const k=kc0();if(!k)return null;try{const s=k.getSymbol(),c=k.chart,L=c.getDataList(),r=c.getVisibleRange();if(!L.length||!r)return null;
-  const mi=Math.max(0,Math.min(L.length-1,Math.round((r.realFrom+r.realTo)/2)));return{sym:s.ticker,symName:s.name||s.shortName||s.ticker,tf:k.getPeriod().text,mid:L[mi].timestamp,bars:Math.round(r.realTo-r.realFrom),live:r.realTo>=L.length-1,mo:Math.round(((r.realFrom+r.realTo)/2-(L.length-1))*2)/2,away:document.hidden}}catch(e){return null}}
+  const mi=Math.max(0,Math.min(L.length-1,Math.round((r.realFrom+r.realTo)/2)));return{sym:s.ticker,symName:s.name||s.shortName||s.ticker,tf:k.getPeriod().text,mid:L[mi].timestamp,bars:Math.round(r.realTo-r.realFrom),live:r.realTo>=L.length-1,mo:Math.round(((r.realFrom+r.realTo)/2-(L.length-1))*2)/2,ind:k.getInds?k.getInds():null,away:document.hidden}}catch(e){return null}}
 function svSend(force){if(!SV.on)return;const v=svView();if(!v)return;if(SV.cur&&Date.now()-SV.curT<1500)v.cur=SV.cur;const j=JSON.stringify(v);if(!force&&j===SV.last)return;SV.last=j;cast("c-view",{to:"t",v})}
 function svMove(e){if(!SV.on)return;const k=kc0();if(!k)return;try{const dom=k.chart.getDom(),r=dom.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
   const q=k.chart.convertFromPixel([{x:e.clientX-r.left,y:e.clientY-r.top}],{paneId:"candle_pane"})[0];if(!q||q.timestamp==null)return;SV.cur={ts:q.timestamp,v:q.value};SV.curT=Date.now();

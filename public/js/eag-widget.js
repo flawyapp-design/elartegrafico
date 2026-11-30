@@ -1883,6 +1883,12 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     if(!silent)o.onIndicators&&o.onIndicators(dump())}
   function rmInd(name,where){if(where==="main"){chart.removeIndicator("candle_pane",name);ind.main=ind.main.filter(x=>x!==name)}else{const pid=ind.sub[name];if(pid)chart.removeIndicator(pid,name);delete ind.sub[name]}delete ind.hid[name];o.onIndicators&&o.onIndicators(dump())}
   const dump=()=>({main:ind.main.slice(),sub:Object.keys(ind.sub),params:Object.assign({},ind.params),st:JSON.parse(JSON.stringify(ind.st||{})),hid:Object.assign({},ind.hid)});
+  /* ver los indicadores de otra persona (clase): se cambian todos de una vez. quiet = no se guardan como propios */
+  o.getInds=()=>dump();
+  o.setInds=(d,quiet)=>{d=d||{};try{ind.main.slice().forEach(n=>{try{chart.removeIndicator("candle_pane",n)}catch(e){}});Object.keys(ind.sub).forEach(n=>{try{chart.removeIndicator(ind.sub[n],n)}catch(e){}})}catch(e){}
+    ind.main=[];ind.sub={};ind.params=Object.assign({},d.params||{});ind.st=JSON.parse(JSON.stringify(d.st||{}));ind.hid=Object.assign({},d.hid||{});
+    (d.main||[]).forEach(n=>{try{addInd(n,"main",true)}catch(e){}});(d.sub||[]).forEach(n=>{try{addInd(n,"sub",true)}catch(e){}});
+    if(!quiet)o.onIndicators&&o.onIndicators(dump())};
   /* colores, grosor, tipo de línea y mostrar/ocultar de cada línea de un indicador (ind.st[nombre] = [{c,w,d,h}]) */
   const IPAL=["#FF9600","#935EBD","#2962ff","#E11D74","#01C5C4","#089981","#f23645","#e2b55c"];
   const indInst=(name,where)=>{try{return chart.getIndicatorByPaneId(where==="main"?"candle_pane":ind.sub[name],name)}catch(e){return null}};
@@ -1995,6 +2001,7 @@ ${o.onTracker?`<button class="wtrk" title="Marcador de operaciones (ganadas, per
     liveDraw:()=>{if(!drawingId)return null;try{const ov=chart.getOverlayById(drawingId);if(!ov||!ov.points||!ov.points.length)return null;const L=chart.getDataList();
       return{name:ov.name,points:ov.points.map(p=>({timestamp:p.timestamp||(L[Math.max(0,Math.min(L.length-1,p.dataIndex))]||{}).timestamp,value:p.value}))}}catch(e){return null}},
     zoomTool:on=>zoomTool(on!==false),zoomBack:()=>zoomBack(),chart,el:root,laser:on=>setLaser(on),laserOn:()=>laserOn,laserRemote,startTool:n=>{stopBrush();startTool(n)},stopBrush:()=>stopBrush(),startBrush:()=>startBrush(),undo,redo,renderAlerts,cancelDraw:()=>cancelDraw(),
+    getInds:()=>o.getInds(),setInds:(d,q)=>o.setInds(d,q),
     getSymbol:()=>sym,setSymbol(s,p){if(!s||(sym&&s.ticker===sym.ticker&&s.pricePrecision===sym.pricePrecision))return;if(sym&&s.ticker!==sym.ticker)clearHist();sym=s;if(p&&p.text)per=p;loadData();try{paintBar()}catch(e){}},
     getPeriod:()=>per,getData:()=>chart.getDataList(),getRaw:()=>RAW,
     refreshXform(){if(xfNow()!==XF||XF==="renko")loadData()},setPeriod(p){if(!p||p.text===per.text)return;const a=anchorTs();per=p;loadData(a)},
