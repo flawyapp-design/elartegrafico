@@ -237,7 +237,7 @@ function registerAll(){
   /* Modo espejo: punto en cada vela que tocó un nivel (verde rebotó, rojo rompió, gris sin reacción) */
   KC.registerOverlay({name:"eagDot",totalStep:2,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
     createPointFigures:({overlay,coordinates})=>{const c=coordinates[0];if(!c)return[];const e=overlay.extendData||{};
-      return[{type:"circle",ignoreEvent:true,attrs:{x:c.x,y:c.y,r:e.r||5},styles:{style:"stroke_fill",color:e.col||"#e2b55c",borderColor:"#0b1220",borderSize:1.5}}].concat(e.t?[{type:"text",ignoreEvent:true,attrs:{x:c.x,y:c.y-9,text:e.t,align:"center",baseline:"bottom"},styles:{color:"#fff",size:10,backgroundColor:e.col||"#e2b55c",paddingLeft:3,paddingRight:3,paddingTop:1,paddingBottom:1,borderRadius:3}}]:[])}});
+      const dy=+e.dy||0;return[{type:"circle",ignoreEvent:true,attrs:{x:c.x,y:c.y+dy,r:e.r||5},styles:{style:"stroke_fill",color:e.col||"#e2b55c",borderColor:"#0b1220",borderSize:1.5}}].concat(e.t?[{type:"text",ignoreEvent:true,attrs:{x:c.x,y:c.y-9,text:e.t,align:"center",baseline:"bottom"},styles:{color:"#fff",size:10,backgroundColor:e.col||"#e2b55c",paddingLeft:3,paddingRight:3,paddingTop:1,paddingBottom:1,borderRadius:3}}]:[])}});
   KC.registerOverlay({name:"eagMeasure",totalStep:3,needDefaultPointFigure:true,needDefaultXAxisFigure:true,needDefaultYAxisFigure:true,
     createPointFigures:({overlay,coordinates,precision,xAxis,bounding})=>{
       if(coordinates.length<2)return[];

@@ -41,9 +41,13 @@ function fiDots(tk,L,min){const dir=/BOOM/i.test(tk)?1:/CRASH/i.test(tk)?-1:0,ru
     if(c!==0&&c===col){run++;continue}
     close();col=c;run=c?1:0;start=c?i:-1}
   close();
-  /* la bolita queda un poquito por fuera de la vela: arriba en las verdes (Boom), abajo en las rojas (Crash) */
-  const rg=L.slice(-200).map(k=>k.high-k.low).filter(v=>v>0).sort((a,b)=>a-b),off=(rg[Math.floor(rg.length/2)]||0)*.35;
-  return runs.map(r=>{const k=L[r.i];return{name:"eagDot",points:[{timestamp:k.timestamp,value:r.col>0?k.high+off:k.low-off}],extendData:{col:"#2962ff",r:5}}})}
+  /* solo las que siguen HABILITADAS con el último cierre de H1 (misma regla de Término de hora):
+     Boom: la vela no puede haber sido tocada por arriba (su máximo queda por debajo del cierre) · Crash: su mínimo queda por encima.
+     Cada vez que cierra una vela de H1 se vuelve a revisar y la que dejó de estar habilitada desaparece. */
+  const lv=L.length?L[L.length-1].close:NaN;
+  const ok=r=>{const k=L[r.i];if(!isFinite(lv)||r.i>=L.length-1)return false;return r.col>0?k.high<lv:k.low>lv};
+  /* la bolita va pegada a la vela (unos píxeles por fuera): arriba en Boom, abajo en Crash */
+  return runs.filter(ok).map(r=>{const k=L[r.i];return{name:"eagDot",points:[{timestamp:k.timestamp,value:r.col>0?k.high:k.low}],extendData:{col:"#2962ff",r:4.5,dy:r.col>0?-8:8}}})}
 async function fiTick(force){if(!X||fiBusy)return;const C=cfg(),on=C.fi&&X.isAdmin&&X.isAdmin();const P=X.panes?X.panes():[];
   if(!on){P.forEach(p=>{try{p.kc.setGuest({},"fracini")}catch(e){}});return}
   /* de inmediato si cambiaste de mercado o de ajuste; si no, una vez por minuto */
@@ -77,7 +81,7 @@ function paint(){btn();if(!pan)return;const C=cfg();const g=EV[C.every]||3600,ne
       ${seg("mask",[["auto","Auto: Boom arriba · Crash abajo"],["up","Siempre arriba"],["down","Siempre abajo"],["off","No borrar"]])}
       <div class="ci-l">Si queda una vela habilitada</div><p class="ci-p">Deja ver las velas de al lado para que el fractal termine de formarse y veas si es el inicio de un fractal, una montaña o qué.</p>
       ${seg("fr",[["0","Cortar todo"],["2","Dejar terminar el fractal (2 velas)"],["3","3 velas"],["5","5 velas"]])}
-      ${X.isAdmin&&X.isAdmin()?`<div class="ci-l">Inicio de fractal <span class="ci-adm">Solo admin</span></div><p class="ci-p">En H1 marca con una bolita azul la primera vela de cada serie de 2 o más seguidas: en Boom las verdes (bolita arriba) y en Crash las rojas (bolita abajo).</p>
+      ${X.isAdmin&&X.isAdmin()?`<div class="ci-l">Inicio de fractal <span class="ci-adm">Solo admin</span></div><p class="ci-p">En H1 marca con una bolita azul la primera vela de cada serie de 2 o más seguidas que siga habilitada con el último cierre de H1: en Boom las verdes (bolita arriba) y en Crash las rojas (bolita abajo).</p>
       <label class="ci-sw"><input type="checkbox" data-fi ${C.fi?"checked":""}><i></i><span>Marcar inicio de fractal</span></label>
       ${seg("fiMin",[["2","2 o más velas"],["3","3 o más"],["4","4 o más"]])}`:""}
       <div class="ci-l">Automático al terminar</div>
