@@ -20,6 +20,9 @@ const SECS=()=>[
       ()=>{const E=window.EAGCierre;if(!E||!E.fiSet)return;const v=E.fiSet(!E.fiOn());X.toast(v?"🔵 Inicio de fractal activo: bolitas azules en H1.":"Inicio de fractal apagado.")},false,()=>!!(X.isAdmin&&X.isAdmin())],
     ["spk","⚡","Contador de spikes","En el gráfico de ticks de Boom y Crash: ticks desde el último spike y su estadística.",()=>{const k=kc();try{k.setPeriod(X.per("Ticks"));X.toast("⚡ Gráfico de ticks: el contador de spikes sale arriba.")}catch(e){}}],
   ]],
+  ["Mientras operas",[
+    ["mm","🎧","Multimedia","Video de YouTube, música y radios sin anuncios en una ventana flotante que mueves, agrandas y minimizas.",()=>window.EAGMultimedia&&window.EAGMultimedia.toggle(),true],
+  ]],
   ["Para enseñar y aprender juntos",[
     ["clb","🔴","Modo Clase","Tus alumnos ven tu gráfico en vivo, marcan cuando les das permiso y tú ves lo que hacen.",()=>tap("clb"),false,null,"clb"],
     ["lzb","🔦","Láser","Un puntero para explicar. En clase todos lo ven moverse.",()=>tap("lzb"),false,null,"lzb"],
