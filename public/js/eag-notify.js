@@ -128,6 +128,34 @@ function paintPanel(){if(!panel)return;const c=cfg();
   const pb=q("[data-perm]");pb&&(pb.onclick=async()=>{try{await Notification.requestPermission()}catch(e){}paintPanel()});
   q("[data-test]").onclick=()=>notify({cat:"precio",title:"Así se ve un aviso",body:"Boom 1000 Index llegó a tu nivel 10,250.000",important:true})}
 
+/* ---------- barras en vivo (llamada, compartir gráfico, Modo Clase, aula): arriba al centro y arrastrables ----------
+   Se juntan en un "muelle" arriba al centro, con el mismo estilo de las notificaciones. Se arrastran desde cualquier parte que no
+   sea un botón, recuerdan dónde las dejaste y con doble clic vuelven a su lugar. */
+const FKEY="eag_float_v1",FSEL=[[".clban","clban"],[".au-bar","aubar"],[".sbar","sbar"],[".sgl","sgl"]];
+const fpos=()=>{try{return JSON.parse(localStorage.getItem(FKEY)||"{}")||{}}catch(e){return{}}};
+const fsave=P=>{try{localStorage.setItem(FKEY,JSON.stringify(P))}catch(e){}};
+let dock=null;const DOCK=()=>{if(!dock||!dock.isConnected){dock=document.createElement("div");dock.className="ef-dock";document.body.appendChild(dock)}
+  /* arranca justo debajo de las barras de arriba (sin tapar temporalidades ni botones) */
+  try{if(innerWidth>760){const w=document.querySelector("#grid .wbar"),g=document.querySelector("#grid");const t=w?Math.round(w.getBoundingClientRect().bottom):g?Math.round(g.getBoundingClientRect().top):92;dock.style.top=Math.max(56,t+8)+"px"}else dock.style.top=""}catch(e){}return dock};
+function fplace(el,key){const P=fpos()[key];
+  if(!P){el.classList.remove("ef-moved");el.style.left=el.style.top="";const d=DOCK();if(el.parentNode!==d){const order=FSEL.map(x=>x[1]);const i=order.indexOf(key);const after=[...d.children].find(c=>order.indexOf(c.__efk)>i);d.insertBefore(el,after||null)}return}
+  if(el.parentNode!==document.body)document.body.appendChild(el);
+  el.classList.add("ef-moved");const r=el.getBoundingClientRect();
+  el.style.left=Math.max(4,Math.min(innerWidth-Math.max(40,r.width)-4,P.x))+"px";el.style.top=Math.max(4,Math.min(innerHeight-Math.max(30,r.height)-4,P.y))+"px"}
+function floatify(el,key){if(el.__ef)return;el.__ef=1;el.__efk=key;el.classList.add("ef");
+  el.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button,a,input,select,label,textarea"))return;
+    const r=el.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;let moved=false;
+    const mv=ev=>{if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<5)return;moved=true;if(el.parentNode!==document.body)document.body.appendChild(el);el.classList.add("ef-moved","ef-drag")}
+      ev.preventDefault();el.style.left=Math.max(4,Math.min(innerWidth-r.width-4,ev.clientX-dx))+"px";el.style.top=Math.max(4,Math.min(innerHeight-r.height-4,ev.clientY-dy))+"px"};
+    const up=()=>{removeEventListener("pointermove",mv);removeEventListener("pointerup",up);removeEventListener("pointercancel",up);el.classList.remove("ef-drag");
+      if(moved){const P=fpos();P[key]={x:parseFloat(el.style.left),y:parseFloat(el.style.top)};fsave(P)}};
+    addEventListener("pointermove",mv,{passive:false});addEventListener("pointerup",up);addEventListener("pointercancel",up)});
+  el.addEventListener("dblclick",e=>{if(e.target.closest("button,a,input,select,label,textarea"))return;const P=fpos();if(!P[key])return;delete P[key];fsave(P);fplace(el,key)});
+  fplace(el,key)}
+let fq=0;const fscan=()=>{if(fq)return;fq=requestAnimationFrame(()=>{fq=0;FSEL.forEach(([s,k])=>document.querySelectorAll(s).forEach(el=>{if(!el.__ef)floatify(el,k);else if(!el.classList.contains("ef-moved")&&el.parentNode!==dock)fplace(el,k)}))})};
+try{new MutationObserver(fscan).observe(document.body,{childList:true,subtree:true})}catch(e){}
+addEventListener("resize",()=>{if(dock)DOCK();FSEL.forEach(([s,k])=>document.querySelectorAll(s).forEach(el=>el.__ef&&fplace(el,k)))});
+
 window.EAGN={notify,play,SNDS,cfg,toast,banner,
   /* el botón de la campana en la barra superior */
   mount(btn){bell=btn;if(!btn)return;btn.innerHTML=`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg><b class="ntb-n" hidden></b>`;

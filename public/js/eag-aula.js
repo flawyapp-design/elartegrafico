@@ -209,9 +209,9 @@ function floatR(e,name){if(!REACT.includes(e))return;let lay=document.querySelec
   while(lay.children.length>24)lay.firstChild.remove()}
 
 /* ======================== barra de la clase ======================== */
-function pos(){const p=(X.SAVE.aulaPos)||null;if(p&&ui&&!(X.isPhone&&X.isPhone())){ui.style.left=Math.max(4,Math.min(innerWidth-ui.offsetWidth-4,p.x))+"px";ui.style.top=Math.max(4,Math.min(innerHeight-ui.offsetHeight-4,p.y))+"px";ui.style.bottom="auto"}}
+function pos(){if(ui&&ui.__ef)return;/* ahora la mueve el sistema común de barras en vivo */const p=(X.SAVE.aulaPos)||null;if(p&&ui&&!(X.isPhone&&X.isPhone())){ui.style.left=Math.max(4,Math.min(innerWidth-ui.offsetWidth-4,p.x))+"px";ui.style.top=Math.max(4,Math.min(innerHeight-ui.offsetHeight-4,p.y))+"px";ui.style.bottom="auto"}}
 function ensure(){if(ui)return ui;ui=document.createElement("div");ui.className="au-bar";ui.setAttribute("role","toolbar");ui.setAttribute("aria-label","Clase en vivo");document.body.appendChild(ui);
-  ui.addEventListener("click",onClick);ui.addEventListener("pointerdown",e=>{const h=e.target.closest(".au-h");if(!h)return;e.preventDefault();const r=ui.getBoundingClientRect(),ox=e.clientX-r.left,oy=e.clientY-r.top;h.setPointerCapture(e.pointerId);
+  ui.addEventListener("click",onClick);ui.addEventListener("pointerdown",e=>{if(ui.__ef)return;const h=e.target.closest(".au-h");if(!h)return;e.preventDefault();const r=ui.getBoundingClientRect(),ox=e.clientX-r.left,oy=e.clientY-r.top;h.setPointerCapture(e.pointerId);
     h.onpointermove=ev=>{ui.style.left=Math.max(4,Math.min(innerWidth-r.width-4,ev.clientX-ox))+"px";ui.style.top=Math.max(4,Math.min(innerHeight-r.height-4,ev.clientY-oy))+"px";ui.style.bottom="auto"};
     h.onpointerup=()=>{h.onpointermove=null;const q=ui.getBoundingClientRect();X.SAVE.aulaPos={x:q.left,y:q.top};X.save()}});
   return ui}
