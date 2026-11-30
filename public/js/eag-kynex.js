@@ -22,13 +22,19 @@ async function api(q){const t=await authTok();const r=await fetch("/api/kynex?"+
 
 async function init(getTok){authTok=getTok||authTok;if(ST.checked)return ST;ST.checked=true;
   try{const s=await api({r:"status"});ST.relay=s.relay||null;if(!s.token){ST.why="Falta KYNEX_TOKEN en Vercel.";return ST}
-    const j=await api({r:"symbols"});ST.syms=(j.symbols||[]).filter(x=>!/^(boom|crash)(?![a-z])/i.test(x.symbol)&&!/^(boom|crash)(?![a-z])/i.test(x.description||"")).map(x=>{DIG[x.symbol]=+x.digits||2;return x});ST.on=ST.syms.length>0}
+    const j=await api({r:"symbols"});ST.syms=(j.symbols||[]).filter(x=>!/\\(C & B Indices|V Indices)$/i.test(x.category||"")).filter(x=>!/^(boom|crash)(?![a-z])/i.test(x.symbol)&&!/^(boom|crash)(?![a-z])/i.test(x.description||"")).map(x=>{DIG[x.symbol]=+x.digits||2;return x});ST.on=ST.syms.length>0}
   catch(e){ST.why=e.message;ST.on=false}
   return ST}
 
 /* mercados en el formato de Deriv (active_symbols) */
-function activeSymbols(){return ST.on?ST.syms.map(x=>{const cat=String(x.category||"Bridge").split("\\");return{symbol:P+x.symbol,display_name:x.description&&x.description.length<40?x.description:x.symbol,
-  market:"bridge",market_display_name:"Bridge",submarket:"bridge_"+cat[cat.length-1].toLowerCase().replace(/\W+/g,"_"),submarket_display_name:"Bridge · "+cat[cat.length-1],pip:+(Math.pow(10,-(+x.digits||2))).toFixed(+x.digits||2),exchange_is_open:1}}):[]}
+/* familia de cada mercado (para los botones dentro de la pestaña Bridge) */
+const famOf=c=>/Lion Mode/i.test(c)?"lion":/Synthetic/i.test(c)?"syn":/Stock/i.test(c)?"acc":/Crypto/i.test(c)?"cr":/Forex/i.test(c)?"fx":/Commodit/i.test(c)?"cm":"ix";
+const nice=n=>String(n||"").replace(/\.+$/,"").replace(/\s+Idx$/," Idx");
+function activeSymbols(){return ST.on?ST.syms.map(x=>{const cat=String(x.category||"Bridge").split("\\"),last=cat[cat.length-1],soon=/COMING SOON/i.test(x.category||"");
+  /* los sintéticos propios tienen descripciones largas: se muestra su nombre (Bull400, VorteX20…); el resto, su descripción */
+  const fam=famOf(x.category||""),dn=fam==="syn"||fam==="lion"||!x.description||x.description.length>40?nice(x.symbol):x.description;
+  return{symbol:P+x.symbol,display_name:dn,
+  market:"bridge",market_display_name:"Bridge",submarket:"bridge_"+fam,submarket_display_name:(soon?"Próximamente · ":"")+last,pip:+(Math.pow(10,-(+x.digits||2))).toFixed(+x.digits||2),exchange_is_open:1}}):[]}
 
 /* ---------- histórico (velas) ---------- */
 const HC=new Map();

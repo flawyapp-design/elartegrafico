@@ -990,11 +990,16 @@ function start(){
   function renderList(){
     const k=q.value.trim().toLowerCase();
     let a=k?SYMS.filter(s=>s.symbol.toLowerCase().includes(k)||String(s.display_name).toLowerCase().includes(k)):tab==="fav"?SAVE.fav.map(x=>bySym[x]).filter(Boolean):SYMS.filter(s=>tabOf(s)===tab);
-    a=a.slice().sort((x,y)=>tab==="fav"&&!k?0:(bcOrder(x)-bcOrder(y))||String(x.display_name).localeCompare(y.display_name)).slice(0,60);
+    /* Bridge: botones por familia y mercados agrupados por su categoría (Trends, VorteX, Fortune…) */
+    const KXF=[["syn","Sintéticos"],["lion","Lion Mode"],["fx","Forex"],["acc","Acciones"],["cr","Cripto"],["ix","Índices"],["cm","Materias primas"]];
+    const isBr=tab==="br"&&!k;if(isBr){const has=new Set(a.map(s=>String(s.submarket).replace("bridge_","")));if(!SAVE.kxFam||!has.has(SAVE.kxFam))SAVE.kxFam=has.has("syn")?"syn":[...has][0];a=a.filter(s=>s.submarket==="bridge_"+SAVE.kxFam)}
+    a=a.slice().sort((x,y)=>tab==="fav"&&!k?0:isBr?(String(x.submarket_display_name).localeCompare(y.submarket_display_name)||String(x.display_name).localeCompare(y.display_name,undefined,{numeric:true})):(bcOrder(x)-bcOrder(y))||String(x.display_name).localeCompare(y.display_name)).slice(0,isBr?200:60);
     shown=a.map(s=>s.symbol);
     list.classList.toggle("sortable",tab==="fav"&&!k);
-    list.innerHTML=a.length?a.map(s=>`<div class="sy" data-s="${esc(s.symbol)}"><b>${SAVE.fav.includes(s.symbol)?'<span class="fv on" title="Quitar de favoritos">★</span>':'<span class="fv" title="Agregar a favoritos">☆</span>'} ${esc(s.display_name)}</b><span class="p" data-p></span><small>${esc(s.symbol)}${s.exchange_is_open===0?" · cerrado":""}</small><span class="c" data-c></span></div>`).join("")
-      :`<p style="color:var(--dim);padding:8px">${tab==="fav"?"Toca ☆ en cualquier mercado para agregarlo aquí.":"No hay mercados con ese nombre."}</p>`;
+    let lastCat="";const kxBar=isBr?`<div class="kxf">${KXF.filter(([f])=>SYMS.some(s=>s.submarket==="bridge_"+f)).map(([f,t])=>`<button data-kf="${f}" class="${SAVE.kxFam===f?"on":""}">${t}</button>`).join("")}</div>`:"";
+    list.innerHTML=kxBar+(a.length?a.map(s=>{const h=isBr&&s.submarket_display_name!==lastCat?`<div class="kxh">${esc(lastCat=s.submarket_display_name)}</div>`:"";return h+`<div class="sy" data-s="${esc(s.symbol)}"><b>${SAVE.fav.includes(s.symbol)?'<span class="fv on" title="Quitar de favoritos">★</span>':'<span class="fv" title="Agregar a favoritos">☆</span>'} ${esc(s.display_name)}</b><span class="p" data-p></span><small>${esc(s.symbol)}${s.exchange_is_open===0?" · cerrado":""}</small><span class="c" data-c></span></div>`}).join("")
+      :`<p style="color:var(--dim);padding:8px">${tab==="fav"?"Toca ☆ en cualquier mercado para agregarlo aquí.":"No hay mercados con ese nombre."}</p>`);
+    list.querySelectorAll(".kxf button").forEach(b=>b.onclick=()=>{SAVE.kxFam=b.dataset.kf;save();renderList()});
     list.querySelectorAll(".sy").forEach(r=>{r.onclick=e=>{const s=r.dataset.s;
       if(e.target.classList.contains("fv"))return toggleFav(s);
       setSym(s);if(mobile())setWl(false)}});

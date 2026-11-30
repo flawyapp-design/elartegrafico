@@ -17,7 +17,9 @@ const tok = () => String(process.env.KYNEX_TOKEN || "").trim();
 const PUBLIC = process.env.KYNEX_PUBLIC === "1" || (process.env.KYNEX_PUBLIC !== "0" && /^wss:\/\//.test(process.env.KYNEX_RELAY_URL || ""));
 /* Boom y Crash ya llegan de Deriv: no se piden a Kynex (menos consultas). Se puede cambiar con KYNEX_EXCLUDE (expresión regular) */
 const EXCL = (() => { try { return new RegExp(process.env.KYNEX_EXCLUDE || "^(boom|crash)(?![a-z])", "i"); } catch (e) { return /^(boom|crash)(?![a-z])/i; } })();
-const allowed = s => !EXCL.test(String(s.symbol || "")) && !EXCL.test(String(s.description || "")); /* histórico para todos (con caché). Por defecto solo administradores */
+/* categorías repetidas de Deriv (Boom/Crash = "C & B Indices", Volatility = "V Indices"). Cambiable con KYNEX_EXCLUDE_CAT */
+const EXCL_CAT = (() => { try { return new RegExp(process.env.KYNEX_EXCLUDE_CAT || "\\\\(C & B Indices|V Indices)$", "i"); } catch (e) { return /\\(C & B Indices|V Indices)$/i; } })();
+const allowed = s => !EXCL.test(String(s.symbol || "")) && !EXCL.test(String(s.description || "")) && !EXCL_CAT.test(String(s.category || "")); /* histórico para todos (con caché). Por defecto solo administradores */
 
 let pausedUntil = 0, pauseWhy = "";            /* tras un 401/403 no se vuelve a tocar Kynex en un rato */
 let inflight = 0;                               /* el histórico admite 2 en paralelo en todo su servicio */
