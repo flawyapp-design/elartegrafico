@@ -29,6 +29,7 @@ const IC={
   play:I('<path d="M8 5v14l11-7z"/>',1),pause:I('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',1),
   next:I('<path d="M6 5v14l9-7z" fill="currentColor" stroke="none"/><path d="M18 5v14"/>'),prev:I('<path d="M18 5v14l-9-7z" fill="currentColor" stroke="none"/><path d="M6 5v14"/>'),
   vol:I('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>'),mute:I('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>'),
+  eye:I('<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 20L20 4"/>'),
   srch:I('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),back:I('<path d="M15 6l-6 6 6 6"/>'),list:I('<path d="M4 6h12M4 12h12M4 18h8"/><path d="M18 14v6l3-3z" fill="currentColor" stroke="none"/>')
 };
 
@@ -86,10 +87,10 @@ const OPS=[1,.88,.65];
 function geo(){const W=innerWidth,H=innerHeight;
   const w=mob()?W-16:Math.max(300,Math.min(W-16,S.w||470)),h=mob()?Math.min(H*.6,S.h||420):Math.max(240,Math.min(H-80,S.h||460));
   return{w,h,x:mob()?8:(S.x!=null?S.x:W-w-24),y:mob()?Math.max(60,H-h-150):(S.y!=null?S.y:Math.max(70,H-h-60))}}
-function place(){if(!win)return;const g=geo();if(win.classList.contains("mm-mini")){win.style.width=win.style.height="";}else{win.style.width=g.w+"px";win.style.height=g.h+"px"}
+function place(){if(!win)return;if(win.classList.contains("mm-hid")){clamp();return}const g=geo();if(win.classList.contains("mm-mini")){win.style.width=win.style.height="";}else{win.style.width=g.w+"px";win.style.height=g.h+"px"}
   win.style.left=g.x+"px";win.style.top=g.y+"px";clamp()}
 function clamp(){const r=win.getBoundingClientRect();win.style.left=Math.max(4,Math.min(innerWidth-Math.min(r.width,innerWidth-8)-4,r.left))+"px";win.style.top=Math.max(4,Math.min(innerHeight-48,r.top))+"px"}
-function saveGeo(){const r=win.getBoundingClientRect();S.x=Math.round(r.left);S.y=Math.round(r.top);if(!win.classList.contains("mm-mini")&&!mob()){S.w=Math.round(r.width);S.h=Math.round(r.height)}sv()}
+function saveGeo(){if(win.classList.contains("mm-hid"))return;const r=win.getBoundingClientRect();S.x=Math.round(r.left);S.y=Math.round(r.top);if(!win.classList.contains("mm-mini")&&!mob()){S.w=Math.round(r.width);S.h=Math.round(r.height)}sv()}
 function drag(h,fn){h.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button,input,a,select,label,[data-tab]"))return;e.preventDefault();
   const r=win.getBoundingClientRect(),sx=e.clientX,sy=e.clientY;let moved=false;win.classList.add("mm-drag");
   const mv=ev=>{moved=true;fn(ev,sx,sy,r)},up=()=>{win.classList.remove("mm-drag");removeEventListener("pointermove",mv);removeEventListener("pointerup",up);removeEventListener("pointercancel",up);if(moved){clamp();saveGeo()}};
@@ -108,6 +109,7 @@ function build(){
     </nav>
     <span class="mm-sp"></span>
     <button class="mm-ib" data-mm="op">${IC.op}</button>
+    <button class="mm-ib" data-mm="hide" aria-label="Esconder" title="Esconder (sigue sonando): queda una burbujita">${IC.eye}</button>
     <button class="mm-ib" data-mm="min" aria-label="Minimizar" title="Minimizar (sigue sonando)">${IC.min}</button>
     <button class="mm-ib" data-mm="x" aria-label="Cerrar" title="Cerrar">${IC.x}</button>
   </div>
@@ -134,14 +136,23 @@ function build(){
     <button class="mm-ib" data-mm="prev" aria-label="Anterior">${IC.prev}</button>
     <button class="mm-ib mm-pp" data-mm="pp" aria-label="Reproducir">${IC.play}</button>
     <button class="mm-ib" data-mm="next" aria-label="Siguiente">${IC.next}</button>
+    <button class="mm-ib mm-hide2" data-mm="hide2" aria-label="Esconder" title="Esconder (sigue sonando)">${IC.eye}</button>
     <span class="mm-vol"><button class="mm-ib" data-mm="mute" aria-label="Silenciar">${IC.vol}</button><input type="range" min="0" max="100" aria-label="Volumen"></span>
   </div>
+  <button class="mm-bub" aria-label="Abrir Multimedia" title="Multimedia: toca para abrir · arrastra para mover">${IC.mm}</button>
   <span class="mm-rs" aria-hidden="true" title="Arrastra para cambiar el tamaño"></span><span class="mm-rs mm-rsl" aria-hidden="true" title="Arrastra para cambiar el tamaño"></span>`;
   document.body.appendChild(win);
   const $=s=>win.querySelector(s);
   win.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
   $("[data-mm=x]").onclick=close;$("[data-mm=min]").onclick=()=>setMini(!win.classList.contains("mm-mini"));
   $("[data-mm=op]").onclick=()=>{S.op=((S.op|0)+1)%OPS.length;sv();applyOp()};
+  $("[data-mm=hide]").onclick=()=>setHid(true);$("[data-mm=hide2]").onclick=()=>setHid(true);
+  /* la burbuja: toca para abrir, arrastra para moverla */
+  const bub=$(".mm-bub");let bMoved=false;
+  bub.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const r=win.getBoundingClientRect(),sx=e.clientX,sy=e.clientY;bMoved=false;
+    const mv=ev=>{if(Math.hypot(ev.clientX-sx,ev.clientY-sy)>4)bMoved=true;if(!bMoved)return;win.style.left=(r.left+ev.clientX-sx)+"px";win.style.top=(r.top+ev.clientY-sy)+"px"};
+    const up=()=>{removeEventListener("pointermove",mv);removeEventListener("pointerup",up);removeEventListener("pointercancel",up);if(bMoved){clamp();S.bx=parseFloat(win.style.left);S.by=parseFloat(win.style.top);sv()}else setHid(false)};
+    addEventListener("pointermove",mv);addEventListener("pointerup",up);addEventListener("pointercancel",up)});
   $("[data-mm=pp]").onclick=toggle;$("[data-mm=next]").onclick=next;$("[data-mm=prev]").onclick=prev;
   $("[data-mm=mute]").onclick=()=>{if(S.vol){S.pv=S.vol;setVol(0)}else setVol(S.pv||70)};
   $(".mm-vol input").oninput=e=>setVol(+e.target.value);
@@ -168,6 +179,10 @@ function build(){
 
 function setTab(t){S.tab=t;sv();win.querySelectorAll("[data-tab]").forEach(b=>{const on=b.dataset.tab===t;b.classList.toggle("on",on);b.setAttribute("aria-selected",on)});
   win.querySelectorAll(".mm-pane").forEach(p=>p.hidden=p.dataset.pane!==t);win.classList.toggle("mm-isvid",t==="video")}
+function setHid(v){if(!win)return;if(v){const r=win.getBoundingClientRect();if(!win.classList.contains("mm-hid")){S.gx=Math.round(r.left);S.gy=Math.round(r.top)}}
+  win.classList.toggle("mm-hid",v);S.hid=v;sv();
+  if(v){const bx=S.bx!=null?S.bx:innerWidth-60,by=S.by!=null?S.by:Math.max(70,(S.gy||120));win.style.width=win.style.height="";win.style.left=bx+"px";win.style.top=by+"px";clamp()}
+  else{if(S.gx!=null){S.x=S.gx;S.y=S.gy}place()}}
 function setMini(v){win.classList.toggle("mm-mini",v);S.mini=v;sv();const b=win.querySelector("[data-mm=min]");b.innerHTML=v?IC.max:IC.min;
   b.setAttribute("aria-label",v?"Abrir":"Minimizar");b.title=v?"Abrir la ventana":"Minimizar (sigue sonando)";place()}
 
@@ -209,13 +224,13 @@ function paintNow(){if(!win)return;const p=win.querySelector(".mm-player"),playi
   const a=win.querySelector(".mm-art");a.innerHTML=now&&now.img?`<img src="${esc(now.img)}" alt="">`:(now&&now.kind==="radio"?IC.rad:IC.mus);
   const pp=win.querySelector("[data-mm=pp]");pp.innerHTML=playing?IC.pause:IC.play;pp.setAttribute("aria-label",playing?"Pausar":"Reproducir");
   const isT=now&&now.kind==="track";win.querySelector("[data-mm=prev]").disabled=!isT;win.querySelector("[data-mm=next]").disabled=!isT;
-  p.classList.toggle("mm-on",playing);win.classList.toggle("mm-playing",playing);
+  p.classList.toggle("mm-on",playing);win.classList.toggle("mm-playing",playing);win.querySelector(".mm-bub").title=(playing&&now?"Sonando: "+now.title+" · ":"Multimedia: ")+"toca para abrir · arrastra para mover";
   win.querySelectorAll(".mm-it[data-i]").forEach(b=>b.classList.toggle("on",!!(isT&&Q[+b.dataset.i]&&Q[+b.dataset.i].id===now.id)))}
 function paintTime(){if(!win||!au)return;const i=win.querySelector(".mm-prog i");const d=au.duration;i.style.width=(isFinite(d)&&d>0?Math.min(100,au.currentTime/d*100):0)+"%"}
 
-function open(){if(!win||!win.isConnected)build();S.open=true;sv();setMini(false)}
+function open(){if(!win||!win.isConnected)build();S.open=true;sv();if(win.classList.contains("mm-hid"))setHid(false);setMini(false)}
 function close(){if(!win)return;if(au){au.pause();au.removeAttribute("src");try{au.load()}catch(e){}}now=null;
   const f=win.querySelector(".mm-frame");f&&(f.innerHTML="");win.remove();win=null;S.open=false;sv()}
-window.EAGMultimedia={init(o){toast=(o&&o.toast)||toast;hookDuck();setTimeout(hookDuck,3000);if(S.open){build();if(S.mini)setMini(true)}},
+window.EAGMultimedia={init(o){toast=(o&&o.toast)||toast;hookDuck();setTimeout(hookDuck,3000);if(S.open){build();if(S.mini)setMini(true);if(S.hid)setHid(true)}},
   open,close,toggle:()=>win&&win.isConnected?close():open(),isOpen:()=>!!(win&&win.isConnected),_yt:ytEmbed};
 })();
