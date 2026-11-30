@@ -1398,17 +1398,20 @@ function start(){
     if(window.EAGN){EAGN.notify({cat:"precio",title:String(title||"🔔 Alerta de precio").replace(/^🔔\s*/,""),body:"Toca para ver tus alertas",sound:c.al,important:true,sticky:true,act:{label:"Ver alertas",fn:()=>openSettings("alertas")}});return}
     SND.play(c.al,c.vol);if(title)toast(esc(title))}
   try{navigator.serviceWorker&&navigator.serviceWorker.addEventListener("message",e=>{const d=e.data||{};if(d.type==="push"&&/^alerta-/.test(d.tag||""))alertRing(d.tag+"|"+Math.floor(Date.now()/20000),d.title)})}catch(e){}
-  /* ---------- vigilante de spikes: suena apenas sale un spike (Boom/Crash) en los mercados que elijas ---------- */
+  /* ---------- vigilante de spikes: suena apenas sale un spike en los mercados que elijas (cualquier mercado) ----------
+     Boom/Bull: salto hacia arriba. Crash/Bear: hacia abajo. Los demás (Vortex, Jump, Fortune…): salto grande en cualquier dirección. */
   const WATCH=(()=>{const S=new Map();let cool={};
-    const bc=t=>{const m=String(t||"").match(/^(BOOM|CRASH)/);return m?m[1]==="BOOM":null};
-    const nm=t=>(bySym[t]&&bySym[t].display_name)||t;
+    const nm=t=>(bySym[t]&&bySym[t].display_name)||String(t||"").replace(/^KX_/,"");
+    const dirOf=t=>{const s=String(t||"")+" "+nm(t);return/^(KX_)?BOOM|\bboom|bull|pump/i.test(s)?1:/^(KX_)?CRASH|\bcrash|bear|drop/i.test(s)?-1:0};
+    /* se puede vigilar cualquier mercado (si la lista aún no carga, se aceptan los que ya tenías guardados) */
+    const bc=t=>t&&(bySym[t]||!Object.keys(bySym).length||/^KX_/.test(t))?(dirOf(t)>0?true:dirOf(t)<0?false:0):null;
     function med(a){if(!a.length)return 0;const b=a.slice().sort((x,y)=>x-y);return b[b.length>>1]}
-    function startOne(t){if(S.has(t))return;const up=bc(t);if(up==null)return;const st={d:[],prev:null,ok:false};S.set(t,st);
+    function startOne(t){if(S.has(t))return;if(bc(t)==null)return;const dir=dirOf(t);const st={d:[],prev:null,ok:false};S.set(t,st);
       feed.ask({ticks_history:t,style:"ticks",count:400,end:"latest"}).then(m=>{const P=(m.history&&m.history.prices)||[];for(let i=1;i<P.length;i++){const d=Math.abs(P[i]-P[i-1]);if(d>0)st.d.push(d)}st.d=st.d.slice(-400);if(P.length)st.prev=+P[P.length-1];st.ok=st.d.length>=30}).catch(()=>{});
       tickOn(t,"watch",tk=>{const q=+tk.quote;if(!isFinite(q))return;const pv=st.prev;st.prev=q;if(pv==null)return;const d=q-pv,ad=Math.abs(d);
-        const c=SCFG().sp,thr=Math.max(st.ok?med(st.d)*12:Infinity,+c.min||0),big=(up?d:-d)>thr&&(st.ok||(+c.min>0));
+        const c=SCFG().sp,thr=Math.max(st.ok?med(st.d)*12:Infinity,+c.min||0),big=(dir?dir*d:ad)>thr&&(st.ok||(+c.min>0));
         if(ad>0&&!big){st.d.push(ad);if(st.d.length>400)st.d.shift();if(!st.ok&&st.d.length>=30)st.ok=true}
-        if(big&&Date.now()-(cool[t]||0)>3000){cool[t]=Date.now();fire(t,up,ad,tk.epoch)}})}
+        if(big&&Date.now()-(cool[t]||0)>3000){cool[t]=Date.now();fire(t,d>0,ad,tk.epoch)}})}
     function stopOne(t){if(!S.has(t))return;S.delete(t);tickOff(t,"watch")}
     function fire(t,up,sz,ep){const c=SCFG(),pr=bySym[t]?prec(bySym[t].pip):2;const d=new Date((ep||Date.now()/1000)*1000),m5=new Date(Math.floor(d.getTime()/300000)*300000);
       const hh=x=>String(x.getHours()).padStart(2,"0")+":"+String(x.getMinutes()).padStart(2,"0");
@@ -1434,7 +1437,13 @@ function start(){
     nm:t=>WATCH.nm(t),ok:t=>WATCH.bc(t)!=null};
   setTimeout(()=>{try{WATCH.sync()}catch(e){}},1500);
   function sndBlock(){const c=SCFG(),sp=c.sp,cur=curSym(active),opts=v=>SND.NAMES.map(([k,n])=>`<option value="${k}"${k===v?" selected":""}>${n}</option>`).join("");
-    const bcs=Object.keys(bySym).filter(t=>WATCH.bc(t)!=null).sort((a,b)=>bcOrder({symbol:a})-bcOrder({symbol:b}));
+    /* mercados para vigilar, por grupos: Boom y Crash, Bridge, otros sintéticos de Deriv y los que ya vigilas de otros grupos */
+    const all=Object.keys(bySym),isBC=t=>/^(BOOM|CRASH)/.test(t),isBr=t=>/^KX_/.test(t)&&/bridge_(syn|lion)/.test(bySym[t].submarket||""),isSyn=t=>!isBC(t)&&!/^KX_/.test(t)&&bySym[t].market==="synthetic_index";
+    const byName=(a,b)=>WATCH.nm(a).localeCompare(WATCH.nm(b),"es",{numeric:true});
+    const G=[["Boom y Crash",all.filter(isBC).sort((a,b)=>bcOrder({symbol:a})-bcOrder({symbol:b}))],["Bridge",all.filter(isBr).sort(byName)],["Otros sintéticos",all.filter(isSyn).sort(byName)]];
+    const inG=new Set(G.flatMap(g=>g[1]));G.push(["Otros que vigilas",sp.syms.filter(t=>!inG.has(t))]);
+    const chip=t=>`<button class="spc${sp.syms.includes(t)?" on":""}" data-spt="${esc(t)}">${esc(WATCH.nm(t).replace(" Index",""))}</button>`;
+    const chips=G.filter(g=>g[1].length).map(([n,L])=>`<div class="spgh">${n}</div><div class="spchips">${L.map(chip).join("")}</div>`).join("");
     return`<div class="snd">
       <div class="slabel">🔊 Sonidos</div>
       <div class="sndr"><label class="af"><span>Sonido de las alertas</span><select data-snd="al">${opts(c.al)}</select></label><button class="btn sm" data-sndt="al">▶ Probar</button></div>
@@ -1445,7 +1454,7 @@ function start(){
       ${row("Vigilar spikes","Activa el sonido de spikes en los mercados marcados abajo.",tog("data-spon",sp.on))}
       <div class="sndr"><label class="af"><span>Sonido del spike</span><select data-snd="sp">${opts(sp.snd)}</select></label><button class="btn sm" data-sndt="sp">▶ Probar</button></div>
       ${cur&&WATCH.bc(cur)!=null&&!sp.syms.includes(cur)?`<div class="sbtns"><button class="btn sm gold" data-spcur>+ Vigilar ${esc(WATCH.nm(cur))} (el que tienes abierto)</button></div>`:""}
-      <div class="spchips">${bcs.map(t=>`<button class="spc${sp.syms.includes(t)?" on":""}" data-spt="${esc(t)}">${esc(WATCH.nm(t).replace(" Index",""))}</button>`).join("")||`<p class="shelp">Cargando mercados…</p>`}</div>
+      ${chips||`<p class="shelp">Cargando mercados…</p>`}
       ${row("Mostrarme el gráfico","Cuando salga el spike en otro mercado, te lo pone en pantalla. Si ya lo estás viendo, no te mueve nada: solo lo resalta.",tog("data-spshow",sp.show!==false))}
       <label class="af"><span>Tamaño mínimo del spike (puntos, opcional)</span><input type="number" min="0" step="any" data-spmin value="${+sp.min>0?sp.min:""}" placeholder="Automático"></label>
     </div>`}
