@@ -670,8 +670,22 @@ function needTap(msg){if(tapBox)return;tapBox=document.createElement("button");t
   tapBox.onclick=()=>{unlockAudio();pending.forEach(a=>a.play().catch(()=>{}));pending.clear();if(tapBox){tapBox.remove();tapBox=null}};document.body.appendChild(tapBox)}
 
 /* ===================== voz (WebRTC) ===================== */
-function ice(){const s=(window.__site0||{});const L=[{urls:["stun:stun.l.google.com:19302","stun:stun1.l.google.com:19302"]}];
-  if(Array.isArray(s.iceServers))L.push(...s.iceServers);else if(s.turnUrl)L.push({urls:s.turnUrl,username:s.turnUser||"",credential:s.turnPass||""});return L}
+/* relevo de voz (TURN de Cloudflare, /api/turn): si la red del alumno no deja conectar directo, la voz pasa por ahí.
+   Se pide al abrir la página (con sesión) y se renueva cada 6 h; si aún no está configurado, todo sigue igual que antes. */
+const TURN={ice:null,at:0,next:0,busy:false};
+async function turnLoad(force){if(TURN.busy)return;const now=Date.now();if(!force&&((TURN.ice&&now-TURN.at<6*3600e3)||now<TURN.next))return;
+  const A=window.AGAPI;if(!A||!A.accessToken)return;TURN.busy=true;
+  try{const t=await A.accessToken().catch(()=>null);if(!t){TURN.next=now+60e3;return}
+    const r=await fetch("/api/turn",{headers:{Authorization:"Bearer "+t}});
+    if(r.ok){const j=await r.json();if(Array.isArray(j.iceServers)&&j.iceServers.length){TURN.ice=j.iceServers;TURN.at=Date.now()}}
+    else TURN.next=Date.now()+(r.status===503?30*60e3:5*60e3)}
+  catch(e){TURN.next=Date.now()+5*60e3}finally{TURN.busy=false}}
+setTimeout(()=>turnLoad(),2500);setInterval(()=>{if(!document.hidden)turnLoad()},10*60e3);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)turnLoad()});
+function ice(){const s=(window.__site0||{});const L=[{urls:["stun:stun.cloudflare.com:3478","stun:stun.l.google.com:19302"]}];
+  if(TURN.ice&&Date.now()-TURN.at<20*3600e3)L.push(...TURN.ice.filter(x=>[].concat(x.urls||[]).some(u=>/^turns?:/.test(u))));
+  if(Array.isArray(s.iceServers))L.push(...s.iceServers);else if(s.turnUrl)L.push({urls:s.turnUrl,username:s.turnUser||"",credential:s.turnPass||""});
+  if(!TURN.ice)turnLoad();return L}
 /* micrófono: se pide solo al llamar; si está bloqueado se explica cómo activarlo según el navegador */
 const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 const isSafari=/^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
