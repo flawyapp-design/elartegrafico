@@ -80,7 +80,7 @@ function rtConnect(){if(!X.API.rt||rt)return;let ws;try{ws=new WebSocket(X.API.r
     Object.keys(topics).forEach(t=>joinTopic(t,tok));
     clearInterval(rtHb);rtHb=setInterval(()=>rtSendRaw("phoenix","heartbeat",{}),25000);
     clearInterval(rtTok);rtTok=setInterval(async()=>{const t=await X.API.accessToken().catch(()=>null);if(t){rtSendRaw("realtime:eag-social","access_token",{access_token:t});Object.keys(topics).forEach(k=>rtSendRaw(k,"access_token",{access_token:t}))}},10*60000)};
-  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
+  ws.onmessage=e=>{rtLast=Date.now();let m;try{m=JSON.parse(e.data)}catch(x){return}
     if(m.topic==="realtime:eag-social"){
       if(m.event==="phx_reply"&&m.payload&&m.payload.status==="ok"&&m.payload.response&&m.payload.response.postgres_changes){rtJoined=true;loadThreads()}
       else if(m.event==="postgres_changes"){const d=(m.payload&&m.payload.data)||{},ty=d.eventType||d.type,rec=d.record||d.new,old=d.old_record||d.old,tb=d.table;
@@ -88,8 +88,14 @@ function rtConnect(){if(!X.API.rt||rt)return;let ws;try{ws=new WebSocket(X.API.r
         else if(tb==="chart_reads"){if(rec)onRead(rec)}
         else if(ty==="INSERT"&&rec)onMsg(rec);else if(ty==="DELETE"&&old&&old.id)onDel(old.id)}}
     else if(topics[m.topic]&&m.event==="broadcast"&&m.payload)topics[m.topic](m.payload.event,m.payload.payload||{})};
-  ws.onclose=()=>{rt=null;rtJoined=false;clearInterval(rtHb);clearInterval(rtTok);setTimeout(rtConnect,3000+Math.random()*4000)};
+  ws.onclose=()=>{if(rt!==ws)return;rt=null;rtJoined=false;clearInterval(rtHb);clearInterval(rtTok);setTimeout(rtConnect,call?600:3000+Math.random()*4000)};
   ws.onerror=()=>{try{ws.close()}catch(e){}}}
+/* el celular puede dejar el socket "abierto" pero muerto (pantalla bloqueada, wifi↔datos): si no llega nada en 60 s, se reconecta */
+let rtLast=Date.now();
+function rtKick(maxAge){if(typeof X==="undefined"||!X||!X.API||!X.API.rt)return;if(!rt){rtConnect();return}if(rt.readyState!==1||Date.now()-rtLast>maxAge){const w=rt;rt=null;rtJoined=false;clearInterval(rtHb);clearInterval(rtTok);try{w.close()}catch(e){}rtConnect()}}
+setInterval(()=>{if(rt&&rt.readyState===1&&Date.now()-rtLast>60000)rtKick(0)},10000);
+addEventListener("online",()=>{rtKick(0);setTimeout(()=>voiceWake("online"),800)});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){rtKick(30000);setTimeout(()=>voiceWake("visible"),600)}});
 function rtSendRaw(topic,event,payload){try{if(rt&&rt.readyState===1)rt.send(JSON.stringify({topic,event,payload,ref:String(++rtRef)}))}catch(e){}}
 async function joinTopic(t,tok){tok=tok||await X.API.accessToken().catch(()=>null);rtSendRaw(t,"phx_join",{config:{broadcast:{ack:false,self:false},presence:{key:""},private:false},access_token:tok||undefined})}
 /* salas temporales (compartir / llamada): nombre imposible de adivinar, se pasa por un mensaje privado */
@@ -733,22 +739,57 @@ function paintGrp(){const n=grpCount(),inside=call&&call.room==="voz-general";le
   el.querySelector("[data-gj]").onclick=()=>joinVoiceGroup();el.querySelector("[data-gx]").onclick=()=>{grpHide=Date.now()+10*60000;el.remove()}}
 setInterval(()=>{try{paintGrp()}catch(e){}},3000);
 async function enterVoice(room,kind,chatRoom){const stream=await getMic();if(!stream)return false;
-  call={room,kind,chat:chatRoom,peers:{},stream,muted:false,t0:Date.now()};
+  call={room,kind,chat:chatRoom,peers:{},stream,muted:false,t0:Date.now()};bindMic(stream);wakeOn();
   sub(room,room==="voz-general"?vozHandler:(ev,p)=>onSignal(ev,p));
   [350,1500,4000].forEach(ms=>setTimeout(()=>{if(call&&call.room===room&&!Object.keys(call.peers).length)cast(room,"v-join",{})},ms));
   clearInterval(call.tick);call.tick=setInterval(()=>{if(!call)return;paintShareBar();cast(call.room,"v-hb",{m:!!call.muted});
-    const now=Date.now();Object.keys(call.peers).forEach(id=>{const pr=call.peers[id];if(now-(pr.at||now)>45000)dropPeer(id)});speakTick();
+    const now=Date.now();Object.keys(call.peers).forEach(id=>{const pr=call.peers[id],cs=pr.pc&&pr.pc.connectionState,gap=now-(pr.at||now);
+      /* si el audio sigue conectado, su señal pudo caerse un rato (celular): se espera más */
+      if(gap>(cs==="connected"?150000:45000)){dropPeer(id);return}
+      /* conexión rota que no se arregló: se rehace desde cero (sin colgar) */
+      if(cs==="connected"||(cs==="new"||cs==="connecting")&&now-(pr.born||now)<20000){pr.bad=0;return}
+      pr.bad=pr.bad||now;if(now-pr.bad>12000){dropPeer(id,true);cast(call.room,"v-join",call.room==="voz-general"?{to:id}:{})}});speakTick();
+    call.n=(call.n||0)+1;
+    const none=!Object.keys(call.peers).length;if(none&&call.n%3===0)cast(call.room,"v-join",{});
+    if(call.room==="voz-general"&&call.n%(none?3:6)===0){Object.keys(grp).filter(id=>now-grp[id].at<6000&&!call.peers[id]&&id!==ME.id).forEach(id=>cast(call.room,"v-join",{to:id}))}
     if(call&&call.kind==="dm"&&!Object.keys(call.peers).length&&now-call.t0>45000){X.toast("No contestó.");hangup()}},1000);
   paintShareBar();paintBtn();if(view.room)paintRoom();
   X.toast(kind==="group"?"🎙 Entraste a la sala de voz del grupo.":"📞 Llamando…");return true}
-function newPC(id,name){const pc=new RTCPeerConnection({iceServers:ice()});const pr=call.peers[id]=Object.assign(call.peers[id]||{},{pc,name,at:Date.now()});
+function newPC(id,name){const pc=new RTCPeerConnection({iceServers:ice()});const pr=call.peers[id]=Object.assign(call.peers[id]||{},{pc,name,at:Date.now(),born:Date.now(),ok:0,rs:0});
   call.stream.getTracks().forEach(t=>pc.addTrack(t,call.stream));
   pc.onicecandidate=e=>{if(e.candidate&&call)cast(call.room,"v-ice",{to:id,c:e.candidate.toJSON?e.candidate.toJSON():e.candidate})};
   pc.ontrack=e=>{let a=pr.audio;if(!a){a=pr.audio=audioEl()}a.srcObject=e.streams[0]||new MediaStream([e.track]);a.muted=!!pr.off;a.volume=volOf(id);playEl(a,"Toca aquí para escuchar la llamada");
     try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();const src=actx.createMediaStreamSource(e.streams[0]);const an=actx.createAnalyser();an.fftSize=256;src.connect(an);pr.an=an}catch(x){}};
-  pc.onconnectionstatechange=()=>{if(!call)return;if(pc.connectionState==="connected"){stopRingOut();SND.play("join",true);paintShareBar()}
-    if(pc.connectionState==="failed"){X.toast(`No se pudo conectar el audio con ${esc(name||"esa persona")} (su red lo bloquea).`);dropPeer(id)}};
+  pc.onconnectionstatechange=()=>{if(!call||call.peers[id]!==pr||pr.pc!==pc)return;const cs=pc.connectionState;
+    if(cs==="connected"){if(!pr.ok){pr.ok=1;stopRingOut();SND.play("join",true)}pr.rs=0;clearTimeout(pr.dt);paintShareBar()}
+    /* "disconnected" es normal un momento en el celular (cambio de red): espera y, si sigue, reconecta */
+    if(cs==="disconnected"){clearTimeout(pr.dt);pr.dt=setTimeout(()=>{if(call&&call.peers[id]===pr&&pr.pc===pc&&pc.connectionState!=="connected")reIce(id)},3500)}
+    if(cs==="failed"){if((pr.rs||0)<4)reIce(id);else{X.toast(`No se pudo conectar el audio con ${esc(name||"esa persona")} (su red lo bloquea).`);dropPeer(id)}}};
   return pr}
+/* reconectar el audio con alguien sin cerrar la llamada: nuevas rutas de red (y relevo TURN fresco) */
+async function reIce(id){const pr=call&&call.peers[id];if(!pr||!pr.pc||pr.pc.signalingState==="closed")return;pr.rs=(pr.rs||0)+1;
+  try{pr.pc.setConfiguration&&pr.pc.setConfiguration({iceServers:ice()})}catch(e){}
+  /* solo uno de los dos inicia (el de id mayor); el otro le pide que lo haga */
+  if(ME.id<id){cast(call.room,"v-rs",{to:id});return}
+  try{if(pr.pc.signalingState!=="stable")return;const o=await pr.pc.createOffer({iceRestart:true});await pr.pc.setLocalDescription(o);cast(call.room,"v-offer",{to:id,sdp:sd(pr.pc.localDescription)})}catch(e){}}
+/* al volver a la app o a la red: reactivar audio, micrófono y conexiones caídas */
+function voiceWake(why){if(!call)return;wakeOn();
+  try{actx&&actx.state==="suspended"&&actx.resume()}catch(e){}
+  Object.keys(call.peers).forEach(id=>{const pr=call.peers[id];if(pr.audio&&pr.audio.paused&&pr.audio.srcObject)pr.audio.play().catch(()=>{});
+    const cs=pr.pc&&pr.pc.connectionState;if(cs==="disconnected"||cs==="failed"||(why==="online"&&cs!=="connected"))reIce(id)});
+  const t=call.stream&&call.stream.getAudioTracks()[0];if(!t||t.readyState==="ended")micBack();
+  cast(call.room,"v-hb",{m:!!call.muted});if(!Object.keys(call.peers).length)cast(call.room,"v-join",{})}
+/* pantalla encendida durante la llamada (si se bloquea, el celular corta el micrófono) */
+let wlock=null;async function wakeOn(){try{if(call&&!wlock&&navigator.wakeLock&&!document.hidden){wlock=await navigator.wakeLock.request("screen");wlock.addEventListener("release",()=>{wlock=null})}}catch(e){}}
+function wakeOff(){try{wlock&&wlock.release()}catch(e){}wlock=null}
+/* si el sistema corta el micrófono (otra llamada, Siri, audífonos), se recupera solo y se cambia en todas las conexiones */
+function bindMic(stream){stream.getAudioTracks().forEach(t=>t.addEventListener("ended",()=>{if(call&&call.stream===stream)setTimeout(micBack,700)}))}
+async function micBack(){if(!call||call.micBusy)return;call.micBusy=1;
+  try{const ns=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+    if(!call){ns.getTracks().forEach(t=>t.stop());return}const nt=ns.getAudioTracks()[0];nt.enabled=!call.muted;
+    Object.keys(call.peers).forEach(id=>{const pc=call.peers[id].pc;if(!pc)return;pc.getSenders().filter(x=>!x.track||x.track.kind==="audio").forEach(x=>{try{x.replaceTrack(nt)}catch(e){}})});
+    try{call.stream.getTracks().forEach(t=>t.stop())}catch(e){}call.stream=ns;bindMic(ns)}
+  catch(e){X.toast("🎤 El celular cortó el micrófono. Toca 🎤 o vuelve a entrar a la llamada.")}finally{if(call)call.micBusy=0}}
 async function onSignal(ev,p){if(!call||!p.from||p.from===ME.id)return;const id=p.from;
   if(ev==="v-hb"){const pr=call.peers[id];if(pr){pr.at=Date.now();if(pr.rm!==!!p.m){pr.rm=!!p.m;paintShareBar()}}return}
   if(ev==="v-gvol"){if(p.who===ME.id){X.toast(+p.v<100?`🔉 ${p.fname||"El profe"} bajó tu volumen en la llamada al ${p.v}%.`:"🔊 Tu volumen en la llamada volvió a 100%.");return}
@@ -760,7 +801,10 @@ async function onSignal(ev,p){if(!call||!p.from||p.from===ME.id)return;const id=
   if(ev==="v-leave"){dropPeer(id);return}
   if(ev==="v-muteall"){if(!call.muted){call.muted=true;call.stream&&call.stream.getAudioTracks().forEach(t=>t.enabled=false);paintShareBar()}cast(call.room,"v-hb",{m:true});X.toast("🔇 "+(p.fname||"El profe")+" silenció los micrófonos. Toca 🔇 para volver a hablar.");return}
   if(p.to&&p.to!==ME.id)return;
-  if(ev==="v-join"){const ex=call.peers[id];if(ex&&ex.pc&&!["failed","closed"].includes(ex.pc.connectionState))return;if(ex)dropPeer(id,true);
+  if(ev==="v-rs"){if(call.peers[id])reIce(id);return}
+  if(ev==="v-join"){const ex=call.peers[id];
+    /* si me lo pide directo a mí, él ya no me tiene: rehago la conexión aunque yo la vea viva */
+    if(ex&&ex.pc&&!["failed","closed"].includes(ex.pc.connectionState)&&(!p.to||Date.now()-(ex.born||0)<10000))return;if(ex)dropPeer(id,true);
     if(Object.keys(call.peers).length>=VMAX-1){cast(call.room,"v-full",{to:id});return}
     const pr=newPC(id,p.fname);try{const o=await pr.pc.createOffer();await pr.pc.setLocalDescription(o);cast(call.room,"v-offer",{to:id,sdp:sd(pr.pc.localDescription)})}catch(e){}paintShareBar()}
   else if(ev==="v-offer"){const pr=call.peers[id]&&call.peers[id].pc?call.peers[id]:newPC(id,p.fname);
@@ -775,7 +819,7 @@ async function flushIce(pr){const q=pr.qi||[];pr.qi=[];for(const c of q){try{awa
 function dropPeer(id,silent){if(!call)return;const pr=call.peers[id];if(!pr)return;try{pr.pc&&pr.pc.close()}catch(e){}if(pr.audio){pr.audio.srcObject=null}delete call.peers[id];paintShareBar();
   if(!silent&&call.kind==="dm"&&!Object.keys(call.peers).length&&Date.now()-call.t0>3000){X.toast("La llamada terminó.");hangup(true)}}
 function hangup(quiet){if(!call)return;const c=call;call=null;cast(c.room,"v-leave",{});Object.keys(c.peers).forEach(id=>{const pr=c.peers[id];try{pr.pc&&pr.pc.close()}catch(e){}if(pr.audio)pr.audio.srcObject=null});
-  c.stream&&c.stream.getTracks().forEach(t=>t.stop());clearInterval(c.tick);if(c.room!=="voz-general")unsub(c.room);stopRingOut();setTimeout(paintGrp,300);
+  c.stream&&c.stream.getTracks().forEach(t=>t.stop());clearInterval(c.tick);wakeOff();if(c.room!=="voz-general")unsub(c.room);stopRingOut();setTimeout(paintGrp,300);
   if(c.kind==="dm"&&!quiet)send(c.chat,"","call",{room:c.room,act:"end"});
   SND.play("leave",true);document.querySelectorAll(".vlist,.vpop").forEach(e=>e.remove());paintShareBar();paintBtn();if(view.room)paintRoom();if(!quiet)X.toast("Colgaste.")}
 function speakTick(){if(!call||!shBar)return;Object.keys(call.peers).forEach(id=>{const pr=call.peers[id];if(!pr.an)return;const d=new Uint8Array(pr.an.frequencyBinCount);pr.an.getByteFrequencyData(d);
@@ -884,7 +928,7 @@ window.EAGSocial={
     if(cfg().hidden)X.API.chatHidden(true).catch(()=>{});
     /* si recargó la página mientras compartía, vuelve a entrar */
     try{const s=JSON.parse(sessionStorage.getItem("eag_share")||"null");if(s&&s.room)setTimeout(()=>joinShare(s.room,s.with),1500)}catch(e){}
-    addEventListener("beforeunload",()=>{if(share)cast(share.room,"bye",{});if(call)cast(call.room,"v-leave",{})});
+    const bye=()=>{if(share)cast(share.room,"bye",{});if(call)cast(call.room,"v-leave",{})};addEventListener("beforeunload",bye);addEventListener("pagehide",e=>{if(!e.persisted)bye()});
     addEventListener("keydown",e=>{if(e.key==="Escape"&&panel&&!view.room)close()});addEventListener("resize",()=>geo());
     /* si la página se recargó con el chat abierto, se vuelve a abrir donde estabas */
     try{const r=sessionStorage.getItem("eag_chat_open");if(r)setTimeout(()=>{if(!panel)open(r==="__list"?undefined:r)},1500)}catch(e){}},
