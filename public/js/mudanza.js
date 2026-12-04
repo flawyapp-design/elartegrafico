@@ -51,7 +51,7 @@
   var html = `<div class="w" role="dialog" aria-modal="true" aria-labelledby="eagmv-t">
     <div class="top"><span class="from">El Arte Gráfico</span><span class="arr" aria-hidden="true"></span><span class="to"><span class="lg">${logo}</span>Spyke</span></div>
     <h1 id="eagmv-t">EAG Charts ahora es<br><span>Spyke Charts</span></h1>
-    <p class="lead">Estos charts ya no se usan aquí: nos mudamos a Spyke, la red social de los índices sintéticos que creamos para ti. Allá tienes los mismos charts, ahora gratis, y puedes operar directo desde el gráfico con Deriv y MT5.</p>
+    <p class="lead">Estos charts ya no se usan aquí: nos mudamos a Spyke, la red social de los índices sintéticos. El Arte Gráfico es embajador oficial de Spyke. Allá tienes los mismos charts, ahora gratis, y puedes operar directo desde el gráfico con Deriv y MT5.</p>
     <div class="cta"><a class="go" href="${DEST}">Ir a Spyke Charts <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><span class="url">spykesocial.com/charts</span></div>
 
     <h2>¿Por qué nos mudamos?</h2>
