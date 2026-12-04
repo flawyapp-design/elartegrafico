@@ -15,7 +15,7 @@ const TOKEN = String(process.env.KYNEX_TOKEN || "").trim();
 const KX_HOST = process.env.KYNEX_HOST_TEST || "https://wsticks.kynex.trade:45896";   /* *_TEST solo para pruebas locales */
 const KX_WS = process.env.KYNEX_WS_TEST || "wss://wsticks.kynex.trade:45896/ws";
 const ORIGINS = String(process.env.ALLOWED_ORIGINS || "https://charts.elartegrafico.com,https://elartegrafico.com,https://www.elartegrafico.com,https://academia.elartegrafico.com").split(",").map(s => s.trim()).filter(Boolean)
-  .concat(["https://spyke-chi.vercel.app"], String(process.env.SPYKE_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean));
+  .concat(["https://spyke-chi.vercel.app", "https://spykesocial.com", "https://www.spykesocial.com"], String(process.env.SPYKE_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean));
 const SB_URL = process.env.SUPABASE_URL || "https://animmecpzvhvnwzjljxg.supabase.co";
 const SB_ANON = process.env.SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFuaW1tZWNwenZodm53empsanhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQxOTI0OTQsImV4cCI6MjEwOTc2ODQ5NH0.yHoJUR4e_eN29TRcKFclNyUgR2g0Glk_IARbJ8438Nc";
 /* Spyke (la red social) también usa este relevo: sus usuarios entran con su sesión de Spyke. La clave publicable es pública por diseño. */
