@@ -14,9 +14,13 @@ const PORT = +process.env.PORT || 8080;
 const TOKEN = String(process.env.KYNEX_TOKEN || "").trim();
 const KX_HOST = process.env.KYNEX_HOST_TEST || "https://wsticks.kynex.trade:45896";   /* *_TEST solo para pruebas locales */
 const KX_WS = process.env.KYNEX_WS_TEST || "wss://wsticks.kynex.trade:45896/ws";
-const ORIGINS = String(process.env.ALLOWED_ORIGINS || "https://charts.elartegrafico.com,https://elartegrafico.com,https://www.elartegrafico.com,https://academia.elartegrafico.com").split(",").map(s => s.trim()).filter(Boolean);
+const ORIGINS = String(process.env.ALLOWED_ORIGINS || "https://charts.elartegrafico.com,https://elartegrafico.com,https://www.elartegrafico.com,https://academia.elartegrafico.com").split(",").map(s => s.trim()).filter(Boolean)
+  .concat(["https://spyke-chi.vercel.app"], String(process.env.SPYKE_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean));
 const SB_URL = process.env.SUPABASE_URL || "https://animmecpzvhvnwzjljxg.supabase.co";
 const SB_ANON = process.env.SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFuaW1tZWNwenZodm53empsanhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQxOTI0OTQsImV4cCI6MjEwOTc2ODQ5NH0.yHoJUR4e_eN29TRcKFclNyUgR2g0Glk_IARbJ8438Nc";
+/* Spyke (la red social) también usa este relevo: sus usuarios entran con su sesión de Spyke. La clave publicable es pública por diseño. */
+const SPYKE_URL = process.env.SPYKE_SUPABASE_URL || "https://pdyitinnosqfyeufxnqz.supabase.co";
+const SPYKE_KEY = process.env.SPYKE_SUPABASE_ANON_KEY || "sb_publishable_nJMlpxo28WV55HCwjWLrsA_ek8oN9vq";
 const REQUIRE_AUTH = process.env.REQUIRE_AUTH !== "0";
 const MAX_SYMS_CLIENT = 40, MAX_CONN_IP = 12, MAX_CLIENTS = 3000;
 /* Boom y Crash ya vienen de Deriv: no se piden a Kynex */
@@ -26,14 +30,16 @@ const TOKEN_OK = /^wsq_[A-Za-z0-9_-]{43}$/.test(TOKEN);
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 /* ---------- catálogo (para no pedir nombres que no existen) ---------- */
-let catalog = null, catalogAt = 0, catalogBusy = false;
+let catalog = null, catalogList = [], catalogAt = 0, catalogBusy = false;
 async function loadCatalog() {
   if (!TOKEN_OK || up.stopped || catalogBusy || (catalog && Date.now() - catalogAt < 30 * 60e3)) return;
   catalogBusy = true;
   try {
     const r = await fetch(KX_HOST + "/api/symbols", { method: "GET", headers: { Authorization: "Bearer " + TOKEN } });
     if (r.status === 401 || r.status === 403) { stopUp(`Kynex respondió ${r.status} al catálogo`); return; }
-    if (r.ok) { const j = await r.json(); catalog = new Map((j.symbols || []).filter(s => !EXCL.test(String(s.symbol || "")) && !EXCL.test(String(s.description || "")) && !EXCL_CAT.test(String(s.category || ""))).map(s => [String(s.symbol).toLowerCase(), s.symbol])); catalogAt = Date.now(); log("catálogo:", catalog.size, "símbolos"); }
+    if (r.ok) { const j = await r.json(); const L = (j.symbols || []).filter(s => !EXCL.test(String(s.symbol || "")) && !EXCL.test(String(s.description || "")) && !EXCL_CAT.test(String(s.category || "")));
+      catalog = new Map(L.map(s => [String(s.symbol).toLowerCase(), s.symbol])); catalogList = L.map(s => ({ symbol: s.symbol, category: s.category, digits: s.digits, description: s.description }));
+      catalogAt = Date.now(); log("catálogo:", catalog.size, "símbolos"); }
   } catch (e) { log("catálogo falló:", e.message); } finally { catalogBusy = false; }
 }
 const realName = s => { s = String(s || "").trim(); if (!s || s.length > 64 || EXCL.test(s)) return null; if (catalog) return catalog.get(s.toLowerCase()) || null; return /^[\w .#+\-\/]{1,64}$/.test(s) ? s : null; };
@@ -159,12 +165,17 @@ async function authOk(jwt) {
   if (!REQUIRE_AUTH) return true; if (!jwt || jwt.length > 4000) return false;
   const k = jwt.slice(-40), h = AUTHC.get(k); if (h && Date.now() - h.t < 10 * 60e3) return h.ok;
   let ok = false; try { const r = await fetch(SB_URL + "/auth/v1/user", { headers: { apikey: SB_ANON, Authorization: "Bearer " + jwt } }); ok = r.ok; } catch (e) { ok = false; }
+  if (!ok) { try { const r = await fetch(SPYKE_URL + "/auth/v1/user", { headers: { apikey: SPYKE_KEY, Authorization: "Bearer " + jwt } }); ok = r.ok; } catch (e) { ok = false; } }
   AUTHC.set(k, { ok, t: Date.now() }); if (AUTHC.size > 5000) AUTHC.delete(AUTHC.keys().next().value); return ok;
 }
 
 const server = http.createServer((req, res) => {
   if (req.method === "OPTIONS") { res.writeHead(204, { "access-control-allow-origin": "*", "access-control-allow-methods": "GET", "access-control-allow-headers": "authorization" }); return res.end(); }
   if (req.url.startsWith("/bars")) return barsHandler(req, res, new URL(req.url, "http://x"));
+  /* catálogo de mercados (sin datos privados): lo usa Spyke Charts para listar los mercados de Bridge */
+  if (req.url.startsWith("/symbols")) { return (async () => { await loadCatalog();
+    res.writeHead(catalogList.length ? 200 : 503, { "content-type": "application/json", "cache-control": catalogList.length ? "public, max-age=1800" : "no-store", "access-control-allow-origin": "*" });
+    res.end(JSON.stringify(catalogList.length ? { symbols: catalogList } : { error: "sin_catalogo" })); })(); }
   if (req.url === "/" || req.url.startsWith("/health")) {
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*" });
     return res.end(JSON.stringify({ ok: !up.stopped && TOKEN_OK, token: TOKEN_OK, kynex: up.ws && up.ws.readyState === WebSocket.OPEN ? "conectado" : up.stopped ? "detenido" : "en espera", why: up.why || undefined, feed: up.feed, alumnos: CLIENTS.size, mercados: WANT.size, historico: { ultimo_minuto: HQ.stamps.filter(t => Date.now() - t < 60000).length, en_fila: HQ.queue.length, en_memoria: M1.size } }));
